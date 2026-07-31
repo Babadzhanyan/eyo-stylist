@@ -1,0 +1,446 @@
+[
+  {
+    "case_id": "own-style",
+    "title": "Свой стиль",
+    "pdf": "./guides/own-style.pdf",
+    "file": "own-style.pdf",
+    "level": "demo",
+    "pages": 8,
+    "bytes": 304617,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0,
+    "cover": "./guides/own-style-preview.png",
+    "inside": "./guides/own-style-inside.png"
+  },
+  {
+    "case_id": "own-style",
+    "title": "Свой стиль",
+    "pdf": "./guides/own-style-core.pdf",
+    "file": "own-style-core.pdf",
+    "level": "core",
+    "pages": 27,
+    "bytes": 689803,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0
+  },
+  {
+    "case_id": "own-style",
+    "title": "Свой стиль",
+    "pdf": "./guides/own-style-premium.pdf",
+    "file": "own-style-premium.pdf",
+    "level": "premium",
+    "pages": 34,
+    "bytes": 748878,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0
+  },
+  {
+    "case_id": "going-out",
+    "title": "Образ на выход",
+    "pdf": "./guides/going-out.pdf",
+    "file": "going-out.pdf",
+    "level": "demo",
+    "pages": 8,
+    "bytes": 725475,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0,
+    "cover": "./guides/going-out-preview.png",
+    "inside": "./guides/going-out-inside.png"
+  },
+  {
+    "case_id": "going-out",
+    "title": "Образ на выход",
+    "pdf": "./guides/going-out-core.pdf",
+    "file": "going-out-core.pdf",
+    "level": "core",
+    "pages": 27,
+    "bytes": 1680144,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0
+  },
+  {
+    "case_id": "going-out",
+    "title": "Образ на выход",
+    "pdf": "./guides/going-out-premium.pdf",
+    "file": "going-out-premium.pdf",
+    "level": "premium",
+    "pages": 34,
+    "bytes": 1739129,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0
+  },
+  {
+    "case_id": "new-hair",
+    "title": "Новые волосы",
+    "pdf": "./guides/new-hair.pdf",
+    "file": "new-hair.pdf",
+    "level": "demo",
+    "pages": 8,
+    "bytes": 652912,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0,
+    "cover": "./guides/new-hair-preview.png",
+    "inside": "./guides/new-hair-inside.png"
+  },
+  {
+    "case_id": "new-hair",
+    "title": "Новые волосы",
+    "pdf": "./guides/new-hair-core.pdf",
+    "file": "new-hair-core.pdf",
+    "level": "core",
+    "pages": 27,
+    "bytes": 1553591,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0
+  },
+  {
+    "case_id": "new-hair",
+    "title": "Новые волосы",
+    "pdf": "./guides/new-hair-premium.pdf",
+    "file": "new-hair-premium.pdf",
+    "level": "premium",
+    "pages": 34,
+    "bytes": 1613954,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0
+  },
+  {
+    "case_id": "black-only",
+    "title": "Только чёрное",
+    "pdf": "./guides/black-only.pdf",
+    "file": "black-only.pdf",
+    "level": "demo",
+    "pages": 8,
+    "bytes": 376751,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0,
+    "cover": "./guides/black-only-preview.png",
+    "inside": "./guides/black-only-inside.png"
+  },
+  {
+    "case_id": "black-only",
+    "title": "Только чёрное",
+    "pdf": "./guides/black-only-core.pdf",
+    "file": "black-only-core.pdf",
+    "level": "core",
+    "pages": 27,
+    "bytes": 845405,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0
+  },
+  {
+    "case_id": "black-only",
+    "title": "Только чёрное",
+    "pdf": "./guides/black-only-premium.pdf",
+    "file": "black-only-premium.pdf",
+    "level": "premium",
+    "pages": 34,
+    "bytes": 906310,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0
+  },
+  {
+    "case_id": "fresh",
+    "title": "Хочу свежее",
+    "pdf": "./guides/fresh.pdf",
+    "file": "fresh.pdf",
+    "level": "demo",
+    "pages": 8,
+    "bytes": 527780,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0,
+    "cover": "./guides/fresh-preview.png",
+    "inside": "./guides/fresh-inside.png"
+  },
+  {
+    "case_id": "fresh",
+    "title": "Хочу свежее",
+    "pdf": "./guides/fresh-core.pdf",
+    "file": "fresh-core.pdf",
+    "level": "core",
+    "pages": 27,
+    "bytes": 1163416,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0
+  },
+  {
+    "case_id": "fresh",
+    "title": "Хочу свежее",
+    "pdf": "./guides/fresh-premium.pdf",
+    "file": "fresh-premium.pdf",
+    "level": "premium",
+    "pages": 34,
+    "bytes": 1222327,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0
+  },
+  {
+    "case_id": "references",
+    "title": "Как в рефах",
+    "pdf": "./guides/references.pdf",
+    "file": "references.pdf",
+    "level": "demo",
+    "pages": 8,
+    "bytes": 325560,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0,
+    "cover": "./guides/references-preview.png",
+    "inside": "./guides/references-inside.png"
+  },
+  {
+    "case_id": "references",
+    "title": "Как в рефах",
+    "pdf": "./guides/references-core.pdf",
+    "file": "references-core.pdf",
+    "level": "core",
+    "pages": 27,
+    "bytes": 811122,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0
+  },
+  {
+    "case_id": "references",
+    "title": "Как в рефах",
+    "pdf": "./guides/references-premium.pdf",
+    "file": "references-premium.pdf",
+    "level": "premium",
+    "pages": 34,
+    "bytes": 871136,
+    "sources": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "sources_allowed": [
+      "WB",
+      "OZON",
+      "ЯНДЕКС МАРКЕТ",
+      "LAMODA"
+    ],
+    "forbidden_symbols": 0,
+    "placeholder_markers": 0,
+    "min_font_pt": 9.0
+  }
+]

@@ -1,0 +1,72 @@
+{
+  "version": "1.0",
+  "caseId": "case-curvy-studio",
+  "baseImage": "/eyo/imgs/case-curvy-studio-a.jpg",
+  "identityPolicy": {
+    "preserveFace": true,
+    "preserveBody": true,
+    "preservePose": true,
+    "preserveHair": true,
+    "preserveSkinTone": true,
+    "preserveHands": true,
+    "preservePersonalDetails": true,
+    "allowBodyReshaping": false,
+    "allowBeautyRetouching": false
+  },
+  "looks": [
+    {
+      "id": "pinterest-01",
+      "title": "Голубая полоска",
+      "direction": "stripe-relaxed-tailoring",
+      "image": "/eyo/imgs/eyo-pinterest-01-v1.jpg",
+      "anchor": "Голубой полосатый комплект",
+      "accent": "Серебристые мюли",
+      "qa": "pass"
+    },
+    {
+      "id": "pinterest-02",
+      "title": "Soft power",
+      "direction": "soft-power-shirting",
+      "image": "/eyo/imgs/eyo-pinterest-02-v1.jpg",
+      "anchor": "Тёмно-синяя рубашка оверсайз",
+      "accent": "Крупная золотистая цепь",
+      "qa": "pass"
+    },
+    {
+      "id": "pinterest-03",
+      "title": "Sport-tailoring",
+      "direction": "sport-tailoring",
+      "image": "/eyo/imgs/eyo-pinterest-03-v1.jpg",
+      "anchor": "Удлинённый графитовый жилет",
+      "accent": "Зелёные ретро-кеды",
+      "qa": "pass"
+    },
+    {
+      "id": "pinterest-04",
+      "title": "Кожа и washed denim",
+      "direction": "leather-washed-denim",
+      "image": "/eyo/imgs/eyo-pinterest-04-v1.jpg",
+      "anchor": "Шоколадный кожаный пиджак",
+      "accent": "Зелёные ретро-кеды",
+      "qa": "pass"
+    },
+    {
+      "id": "pinterest-05",
+      "title": "Olive utility",
+      "direction": "scarf-utility-street",
+      "image": "/eyo/imgs/eyo-pinterest-05-v1.jpg",
+      "anchor": "Оливковый пиджак оверсайз",
+      "accent": "Красная бандана",
+      "qa": "pass"
+    },
+    {
+      "id": "pinterest-06",
+      "title": "Y2K sport remix",
+      "direction": "y2k-sport-remix",
+      "image": "/eyo/imgs/eyo-pinterest-06-v1.jpg",
+      "anchor": "Oversized jersey",
+      "accent": "Серебристая цепь",
+      "qa": "pass"
+    }
+  ]
+}

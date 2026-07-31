@@ -1,0 +1,66 @@
+const ownStyleBinding = Object.freeze({
+  case_id: "own-style",
+  photo_id: "./imgs/case-curvy-studio-fashion-v10.jpg",
+  photo_sha256: "c812a4179c34bb6136e8478c0b25e127da3aef5bd5258eba5c15408fc51937c7",
+  goal_id: "demo-goal:own-style",
+  goal_text: "Сохранить комфорт и найти понятную личную систему",
+  goal_sha256: "5a003c621c83ac68141a1b3c1a802d21d7798688edf07e6ef01caf9e285937c7",
+});
+
+const acceptedDemoObservations = [
+  {
+    suffix: "color-contrast",
+    anchor: { x: 0.31, y: 0.37 },
+    region: { x: 0.29, y: 0.29, width: 0.18, height: 0.18 },
+    category: "color_contrast",
+    observed_evidence: ["На demo-фото рядом с лицом виден умеренный контраст"],
+    effect: "supports_goal",
+    explanation: "Умеренный контраст рядом с лицом сохраняет внимание на человеке и поддерживает собранное впечатление",
+    safe_action: "Повторить этот уровень контраста в верхнем слое или аксессуаре",
+    confidence: 72,
+    confounders: ["Освещение и баланс белого могут менять видимый контраст"],
+  },
+  {
+    suffix: "composition",
+    anchor: { x: 0.72, y: 0.76 },
+    region: { x: 0.55, y: 0.70, width: 0.19, height: 0.16 },
+    category: "proportion_composition",
+    observed_evidence: ["На demo-фото видна текущая длина выбранного сочетания"],
+    effect: "neutral",
+    explanation: "Текущая длина не усиливает и не ослабляет выбранное впечатление без проверки всего сочетания",
+    safe_action: "Сравнить две длины в одном ракурсе и оставить более цельную",
+    confidence: 45,
+    confounders: ["Кадрирование может менять видимую длину"],
+  },
+  {
+    suffix: "hair-styling",
+    anchor: { x: 0.72, y: 0.22 },
+    region: { x: 0.55, y: 0.12, width: 0.19, height: 0.20 },
+    category: "hair",
+    observed_evidence: ["На demo-фото направление укладки повторяет линии выбранного образа"],
+    effect: "supports_goal",
+    explanation: "Направление укладки повторяет линии выбранного образа и не требует изменения внешности",
+    safe_action: "Сохранить знакомый пробор и проверить форму без жёсткой фиксации",
+    confidence: 70,
+    confounders: ["Ветер, влажность и ракурс могут менять видимую форму волос"],
+  },
+];
+
+export const diagnosticDemoFixture = Object.freeze({
+  fixture_version: "EYO-DiagnosticDemoFixture@1.0",
+  evidence_class: "demo",
+  artifacts: Object.freeze(acceptedDemoObservations.map((observation) => Object.freeze({
+    schema_version: "DiagnosticAnnotationArtifact@1.0",
+    annotation_id: `demo:${ownStyleBinding.case_id}:${observation.suffix}`,
+    ...ownStyleBinding,
+    anchor: observation.anchor,
+    region: observation.region,
+    category: observation.category,
+    observed_evidence: observation.observed_evidence,
+    effect: observation.effect,
+    explanation: observation.explanation,
+    safe_action: observation.safe_action,
+    confidence: observation.confidence,
+    confounders: observation.confounders,
+  }))),
+});
