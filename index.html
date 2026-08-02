@@ -8,70 +8,111 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="ЭЙО">
-  <meta name="description" content="ЭЙО: женский бесплатный закрытый пилот 18+ по приглашению и мужская beta, которая пока готовится">
-  <meta name="eyo-telegram-bot" content="https://t.me/eyostylist_bot?start=site">
+  <meta name="description" content="ЭЙО – персональный ИИ-стилист: диагностика по фото, готовые образы, разбор гардероба и понятные критерии для покупок">
+  <!-- Fail closed: адрес и принятый release-token добавляются только после
+       отдельной приёмки живого bot route. Пустое или неизвестное значение
+       всегда оставляет локальный статус без внешнего перехода -->
+  <meta name="eyo-telegram-bot" content="">
+  <meta name="eyo-entry-state" content="closed">
+  <!-- PDF-ссылки остаются закрытыми, пока release-процесс не подставит
+       явные token и SHA-256 принятого manifest. Пустые значения fail closed. -->
+  <meta name="eyo-guide-release-token" content="">
+  <meta name="eyo-guide-release-manifest-sha256" content="">
   <meta name="eyo-release-sha" content="local-uncommitted">
-  <!-- Yandex Metrica: heatmaps and Webvisor. Put the real counter id here once
-       registered at metrika.yandex.ru; while it stays the placeholder the
-       counter never initialises, so no broken requests fire. -->
-  <meta name="eyo-metrica-id" content="METRICA_COUNTER_ID">
-  <script>
-    (function () {
-      var meta = document.querySelector('meta[name="eyo-metrica-id"]');
-      var id = meta && meta.content.trim();
-      if (!id || id === "METRICA_COUNTER_ID" || !/^\d+$/.test(id)) return;
-      (function (m, e, t, r, i, k, a) {
-        m[i] = m[i] || function () { (m[i].a = m[i].a || []).push(arguments); };
-        m[i].l = 1 * new Date();
-        for (var j = 0; j < document.scripts.length; j++) {
-          if (document.scripts[j].src === r) return;
-        }
-        k = e.createElement(t); a = e.getElementsByTagName(t)[0];
-        k.async = 1; k.src = r; a.parentNode.insertBefore(k, a);
-      })(window, document, "script", "https://mc.yandex.ru/metrika/tag.js", "ym");
-      ym(Number(id), "init", {
-        clickmap: true,
-        trackLinks: true,
-        accurateTrackBounce: true,
-        webvisor: true
-      });
-    })();
-  </script>
+  <!-- Кандидат Yandex Metrica выключен: id и network sink отсутствуют -->
+  <meta name="eyo-metrica-id" content="">
   <link rel="icon" type="image/png" href="./icon-v6.png">
   <link rel="apple-touch-icon" href="./icon-v6.png">
-  <title>ЭЙО – персональный разбор стиля для женщин и мужчин</title>
-  <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+  <title>ЭЙО – персональный ИИ-стилист</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ЭЙО">
+  <meta property="og:title" content="ЭЙО – персональный ИИ-стилист">
+  <meta property="og:description" content="Пойми, что работает именно для тебя, и собери стиль под свою жизнь">
+  <meta property="og:image" content="/eyo/og-v8.png">
+  <meta property="og:image:width" content="1728">
+  <meta property="og:image:height" content="910">
+  <meta property="og:image:alt" content="ЭЙО – персональный разбор стиля">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ЭЙО – персональный ИИ-стилист">
+  <meta name="twitter:description" content="Пойми, что работает именно для тебя, и собери стиль под свою жизнь">
+  <meta name="twitter:image" content="/eyo/og-v8.png">
   <script>
     (() => {
       const allowedAudiences = new Set(["female", "male"]);
+      const storageKey = "eyo_landing_audience_v2";
+      const preferenceVersion = "EyoAudiencePreference@1.0";
+      const maxAge = 30 * 24 * 60 * 60 * 1000;
       const normalizeAudience = (value) => {
-        const normalized = String(value || "").trim().toLowerCase();
+        if (typeof value !== "string") return "";
+        const normalized = value.trim().toLowerCase();
         return allowedAudiences.has(normalized) ? normalized : "";
       };
+      const storedPreference = (storage, now) => {
+        let raw;
+        try {
+          raw = storage.getItem(storageKey);
+        } catch {
+          return { status: "blocked" };
+        }
+        if (raw === null) return { status: "absent" };
+        try {
+          const value = JSON.parse(raw);
+          const issued = Date.parse(value.issued_at);
+          const expires = Date.parse(value.expires_at);
+          const keys = Object.keys(value).sort().join(",");
+          const exactKeys = "audience,expires_at,issued_at,revision,schema_version";
+          const audience = normalizeAudience(value.audience);
+          const valid = keys === exactKeys
+            && value.schema_version === preferenceVersion
+            && audience
+            && Number.isSafeInteger(value.revision)
+            && value.revision > 0
+            && Number.isFinite(issued)
+            && Number.isFinite(expires)
+            && issued <= now
+            && expires > now
+            && expires - issued === maxAge;
+          return valid
+            ? { status: "valid", audience, revision: value.revision }
+            : { status: "invalid" };
+        } catch {
+          return { status: "invalid" };
+        }
+      };
       let queryAudience = "";
-      let storedAudience = "";
+      let queryPresent = false;
+      let urlValid = true;
       try {
-        queryAudience = normalizeAudience(
-          new URL(window.location.href).searchParams.get("audience")
-        );
+        const url = new URL(window.location.href);
+        queryPresent = url.searchParams.has("audience");
+        queryAudience = normalizeAudience(url.searchParams.get("audience"));
       } catch {
-        queryAudience = "";
+        urlValid = false;
       }
-      try {
-        storedAudience = normalizeAudience(
-          window.localStorage.getItem("eyo_landing_audience_v1")
-        );
-      } catch {
-        storedAudience = "";
+      let audience = "female";
+      let origin = "default";
+      let revision = 0;
+      if (urlValid && queryPresent && queryAudience) {
+        audience = queryAudience;
+        origin = "query";
+      } else if (urlValid && !queryPresent) {
+        const session = storedPreference(window.sessionStorage, Date.now());
+        const local = session.status === "absent"
+          ? storedPreference(window.localStorage, Date.now())
+          : null;
+        const selected = session.status === "valid"
+          ? { ...session, origin: "session" }
+          : local?.status === "valid"
+            ? { ...local, origin: "local" }
+            : null;
+        if (selected) {
+          audience = selected.audience;
+          origin = selected.origin;
+          revision = selected.revision;
+        }
       }
-      const audience = queryAudience || storedAudience || "female";
-      const origin = queryAudience
-        ? "query"
-        : storedAudience
-          ? "stored"
-          : "default";
       document.documentElement.dataset.audience = audience;
-      window.__eyoAudienceBootstrap = Object.freeze({ audience, origin });
+      window.__eyoAudienceBootstrap = Object.freeze({ audience, origin, revision });
       window.__eyoSyncAudiencePanel = (panel) => {
         const active = panel?.dataset.audiencePanel === audience;
         panel?.setAttribute("aria-hidden", String(!active));
@@ -91,20 +132,16 @@
           skip.href = male ? "#male-result" : "#result";
           skip.textContent = male ? "К составу мужского гида" : "К примеру разбора";
         }
-        if (footerBrand) footerBrand.textContent = "ЭЙО – персональный стилист";
+        if (footerBrand) footerBrand.textContent = "ЭЙО – персональный ИИ-стилист";
         if (footerRights) {
-          footerRights.textContent = male
-            ? "Мужские изображения и клиентские результаты пока не опубликованы"
-            : "Фото примеров используются по лицензии Pexels";
+          footerRights.textContent = "Визуальные примеры показаны как демо, не клиентские результаты";
         }
-        document.title = male
-          ? "ЭЙО – мужская версия готовится"
-          : "ЭЙО – персональный разбор стиля в Telegram";
+        document.title = "ЭЙО – персональный ИИ-стилист";
         const description = document.querySelector('meta[name="description"]');
         if (description) {
           description.content = male
-            ? "Мужская версия ЭЙО: шесть задач, изображения закрыты до проверки прав, запись в beta пока не открыта"
-            : "Бесплатный закрытый пилот 18+ по приглашению: три направления на твоих фото, выбор и полный разбор в Telegram";
+            ? "Персональный разбор мужского стиля: повод, три направления, готовые образы и план примерки"
+            : "Персональная диагностика по фото, готовые образы, разбор гардероба и понятные критерии для покупок";
         }
       };
       window.__eyoSyncAudienceChrome();
@@ -181,6 +218,13 @@
     button:not([disabled]):not(.button):hover,
     .audience-option:hover {
       opacity: 0.86;
+    }
+
+    button:not([disabled]):active,
+    a:active,
+    label[for]:active,
+    summary:active {
+      opacity: 0.72;
     }
 
     button:focus-visible,
@@ -306,6 +350,16 @@
       background: rgba(251, 250, 247, 0.08);
     }
 
+    .audience-legend {
+      width: 100%;
+      margin-bottom: 3px;
+      color: rgba(251, 250, 247, 0.88);
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.2;
+      text-align: center;
+    }
+
     .audience-option {
       display: inline-flex;
       min-width: 82px;
@@ -387,25 +441,68 @@
       padding: 24px 0 40px;
     }
 
-    .scroll-cue {
+    .continue-down {
       display: inline-flex;
       width: fit-content;
       min-height: 44px;
-      padding: 12px 0 8px;
-      border-top: 2px solid var(--moss);
-      gap: 8px;
+      padding: 8px 0;
+      gap: 10px;
       align-items: center;
       color: rgba(251, 250, 247, 0.88);
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 700;
+      text-decoration: underline;
       text-underline-offset: 4px;
     }
 
-    .scroll-cue b {
+    .continue-down span {
       color: var(--moss);
-      font-size: 22px;
+      font-size: 18px;
       font-weight: 700;
       line-height: 1;
+    }
+
+    .service-path {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 7px;
+      max-width: 760px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .service-path li {
+      display: grid;
+      min-width: 0;
+      padding: 10px 0 0;
+      gap: 5px;
+      border-top: 2px solid var(--moss);
+    }
+
+    .service-path strong,
+    .service-path span {
+      display: block;
+    }
+
+    .service-path strong {
+      color: var(--milk);
+      font-size: 12px;
+      line-height: 1.25;
+    }
+
+    .service-path span {
+      color: rgba(251, 250, 247, 0.82);
+      font-size: 10px;
+      line-height: 1.35;
+    }
+
+    .male-how .service-path strong {
+      color: var(--ink);
+    }
+
+    .male-how .service-path span {
+      color: var(--muted);
     }
 
     .hero-copy {
@@ -431,12 +528,16 @@
     }
 
     .hero h1 {
+      width: 100%;
       max-width: 600px;
+      min-width: 0;
       margin-bottom: 0;
       font-family: var(--display);
       font-size: clamp(43px, 10.5vw, 76px);
       font-weight: 650;
+      hyphens: auto;
       line-height: 0.96;
+      overflow-wrap: anywhere;
     }
 
     .hero-lead {
@@ -445,6 +546,38 @@
       color: rgba(251, 250, 247, 0.88);
       font-size: 15px;
       line-height: 1.55;
+    }
+
+    .hero-value-contract {
+      display: grid;
+      max-width: 560px;
+      margin: 0;
+      gap: 8px;
+    }
+
+    .hero-value-contract > div {
+      display: grid;
+      padding-left: 12px;
+      gap: 2px;
+      border-left: 2px solid var(--moss);
+    }
+
+    .hero-value-contract dt,
+    .hero-value-contract dd {
+      margin: 0;
+    }
+
+    .hero-value-contract dt {
+      color: var(--milk);
+      font-size: 12px;
+      font-weight: 750;
+      line-height: 1.25;
+    }
+
+    .hero-value-contract dd {
+      color: rgba(251, 250, 247, 0.82);
+      font-size: 12px;
+      line-height: 1.4;
     }
 
     .hero-actions {
@@ -663,6 +796,8 @@
       font-size: 10px;
       font-weight: 700;
       line-height: 1.2;
+      pointer-events: none;
+      cursor: default;
     }
 
     .mirror-controls {
@@ -698,24 +833,23 @@
 
     .journey-scroll {
       position: relative;
-      height: 300svh;
+      height: auto;
       color: var(--milk);
       background: var(--forest);
     }
 
     .journey-sticky {
-      position: sticky;
-      top: 0;
+      position: relative;
       display: grid;
-      min-height: 100svh;
-      overflow: hidden;
+      min-height: 0;
+      overflow: visible;
       place-items: center;
     }
 
     .journey-shell {
       display: grid;
       width: min(100% - 32px, 1180px);
-      min-height: 100svh;
+      min-height: 0;
       margin: 0 auto;
       gap: 22px;
       align-items: center;
@@ -739,59 +873,31 @@
     }
 
     .journey-progress {
-      position: relative;
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 4px;
       max-width: 440px;
-      padding: 5px 5px 9px;
+      margin: 0;
+      padding: 5px;
+      list-style: none;
       border-radius: 5px;
       background: rgba(251, 250, 247, 0.11);
     }
 
-    .journey-progress-track {
-      position: absolute;
-      right: 5px;
-      bottom: 4px;
-      left: 5px;
-      height: 2px;
-      overflow: hidden;
-      border-radius: 999px;
-      background: rgba(251, 250, 247, 0.2);
-    }
-
-    .journey-progress-fill {
-      display: block;
-      width: 100%;
-      height: 100%;
-      background: var(--moss);
-      transform: scaleX(0);
-      transform-origin: left center;
-    }
-
-    .journey-step-button {
+    .journey-step-label {
+      display: grid;
       min-height: 42px;
       padding: 8px 7px;
-      color: rgba(251, 250, 247, 0.8);
-      border: 0;
+      align-items: center;
+      color: rgba(251, 250, 247, 0.88);
       border-radius: 3px;
-      background: transparent;
-      cursor: pointer;
+      background: rgba(251, 250, 247, 0.08);
       font-size: 10px;
       font-weight: 760;
     }
 
-    .journey-step-button[aria-selected="true"] {
-      color: var(--forest);
-      background: var(--milk);
-    }
-
     .journey-stage-copy {
-      display: grid;
-      min-height: 112px;
-      max-width: 560px;
-      gap: 6px;
-      align-content: start;
+      display: none;
     }
 
     .journey-stage-copy span {
@@ -834,35 +940,56 @@
 
     .journey-visual {
       position: relative;
+      display: grid;
       min-width: 0;
-      min-height: 42svh;
-      overflow: hidden;
-      border-radius: 8px;
+      min-height: 0;
+      gap: 14px;
+      overflow: visible;
       color: var(--ink);
-      background: #e8e6e0;
-      box-shadow: 0 34px 90px rgba(0, 0, 0, 0.27);
+      background: transparent;
     }
 
-    .journey-panel {
-      position: absolute;
-      inset: 0;
+    .journey-panel,
+    .journey-panel.is-active {
+      position: relative;
       display: grid;
-      min-height: 42svh;
+      min-height: 0;
+      gap: 14px;
       padding: 12px;
       align-content: stretch;
-      opacity: 0;
-      visibility: hidden;
-      transform: translateY(12px);
-    }
-
-    .journey-panel.is-active {
+      border-radius: 8px;
+      background: #e8e6e0;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22);
       opacity: 1;
       visibility: visible;
-      transform: translateY(0);
+      transform: none;
     }
 
     .journey-panel-copy {
-      display: none;
+      display: grid;
+      gap: 5px;
+      padding: 8px 6px 0;
+    }
+
+    .journey-panel-copy span {
+      color: var(--emerald);
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .journey-panel-copy h3 {
+      margin: 0;
+      font-family: var(--display);
+      font-size: 25px;
+      line-height: 1;
+    }
+
+    .journey-panel-copy p {
+      margin: 0 0 4px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.45;
     }
 
     .journey-photo-grid {
@@ -1131,33 +1258,6 @@
       line-height: 1.5;
     }
 
-    .gate-visual {
-      display: flex;
-      gap: 5px;
-      align-items: end;
-      min-height: 58px;
-    }
-
-    .gate-visual img {
-      width: 46px;
-      height: 58px;
-      object-fit: cover;
-      object-position: center 20%;
-      border-radius: 3px;
-      background: #e7e3dc;
-    }
-
-    .gate-visual .gate-step {
-      flex: 1;
-      min-width: 0;
-      padding: 9px 8px;
-      color: var(--soft-ink);
-      border-radius: 3px;
-      background: #ece9e2;
-      font-size: 10px;
-      line-height: 1.25;
-    }
-
     .case-rail {
       display: grid;
       /* Showing one card at a time hid the point: the range across six
@@ -1339,12 +1439,14 @@
       text-align: right;
     }
 
+    /* Контейнер обжимает реальный бокс кадра: маркеры позиционируются в
+       процентах, и при жёстком 2/3 они уезжали с точки на любом кадре с другим
+       соотношением */
     .proof-source-stage {
       position: relative;
       display: grid;
       width: 100%;
       min-width: 0;
-      aspect-ratio: 2 / 3;
       overflow: hidden;
       place-items: center;
       border: 1px solid var(--line);
@@ -1355,7 +1457,7 @@
     .proof-source-stage img {
       display: block;
       width: 100%;
-      height: 100%;
+      height: auto;
       object-fit: contain;
       object-position: center;
     }
@@ -1369,8 +1471,11 @@
     .proof-source-marker {
       position: absolute;
       display: grid;
-      width: 32px;
-      height: 32px;
+      width: 44px;
+      min-width: 44px;
+      height: 44px;
+      min-height: 44px;
+      padding: 0;
       place-items: center;
       color: var(--milk);
       border: 1px solid rgba(251, 250, 247, 0.9);
@@ -1378,8 +1483,14 @@
       background: rgba(11, 61, 46, 0.92);
       box-shadow: 0 0 0 5px rgba(11, 61, 46, 0.18);
       transform: translate(-50%, -50%);
+      pointer-events: auto;
       font-size: 10px;
       font-weight: 850;
+    }
+
+    .proof-source-marker[aria-pressed="false"] {
+      background: rgba(11, 61, 46, 0.78);
+      box-shadow: 0 0 0 2px rgba(11, 61, 46, 0.18);
     }
 
     .proof-source-caption,
@@ -1417,6 +1528,7 @@
     }
 
     .proof-source-evidence[data-state="unavailable"],
+    .proof-source-evidence[data-state="missing-binding"],
     .proof-target-empty {
       border-color: rgba(137, 168, 153, 0.65);
       background: #e5ebe7;
@@ -1432,6 +1544,56 @@
       line-height: 1.45;
     }
 
+    .source-observation-toolbar {
+      display: flex;
+      min-height: 44px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .source-observation-toolbar button {
+      display: inline-grid;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 8px;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--paper);
+    }
+
+    .source-observation-detail {
+      display: grid;
+      margin: 0;
+      gap: 10px;
+    }
+
+    .source-observation-detail > div {
+      display: grid;
+      gap: 3px;
+    }
+
+    .source-observation-detail dt {
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 760;
+      text-transform: uppercase;
+    }
+
+    .source-observation-detail dd {
+      margin: 0;
+      color: var(--soft-ink);
+      font-size: 11px;
+      line-height: 1.45;
+    }
+
+    .source-observation-detail code {
+      color: inherit;
+      font-family: var(--utility);
+      font-size: 10px;
+    }
+
     .proof-transition {
       display: grid;
       min-width: 0;
@@ -1443,6 +1605,7 @@
       border-radius: 5px;
       background: var(--forest);
       text-align: center;
+      cursor: default;
     }
 
     .proof-transition strong {
@@ -1590,12 +1753,14 @@
         padding: 14px;
       }
 
-      .blueprint-marker:not([aria-pressed="true"]) {
-        display: none;
-      }
-
       .proof-look-card {
         min-height: 0;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .proof-source-marker[aria-pressed="false"] {
+        display: none;
       }
     }
 
@@ -1641,31 +1806,6 @@
       pointer-events: none;
     }
 
-    .blueprint-marker {
-      position: absolute;
-      display: grid;
-      width: 44px;
-      height: 44px;
-      padding: 0;
-      place-items: center;
-      color: var(--milk);
-      border: 1px solid rgba(251, 250, 247, 0.9);
-      border-radius: 50%;
-      background: rgba(11, 61, 46, 0.9);
-      box-shadow: 0 0 0 5px rgba(11, 61, 46, 0.18);
-      transform: translate(-50%, -50%);
-      cursor: pointer;
-      pointer-events: auto;
-      font-size: 10px;
-      font-weight: 800;
-    }
-
-    .blueprint-marker[aria-pressed="true"] {
-      color: var(--ink);
-      background: var(--milk);
-      box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.25);
-    }
-
     .blueprint-card {
       display: grid;
       gap: 5px;
@@ -1690,25 +1830,6 @@
       color: rgba(251, 250, 247, 0.88);
       font-size: 10px;
       line-height: 1.4;
-    }
-
-    .blueprint-list {
-      display: grid;
-      gap: 6px;
-      margin-top: 14px;
-    }
-
-    .blueprint-list button {
-      min-height: 44px;
-      padding: 10px;
-      color: var(--soft-ink);
-      text-align: left;
-      border: 1px solid var(--line);
-      border-radius: 3px;
-      background: var(--paper);
-      cursor: pointer;
-      font-size: 10px;
-      line-height: 1.35;
     }
 
     .dossier-cover-label {
@@ -1837,6 +1958,67 @@
       margin-bottom: 18px;
     }
 
+    .privacy-grid {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .privacy-row,
+    .bounds-row {
+      display: grid;
+      gap: 4px;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--milk);
+    }
+
+    .privacy-row strong,
+    .bounds-row strong {
+      font-size: 14px;
+    }
+
+    .privacy-row span,
+    .bounds-row span {
+      color: var(--soft-ink);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .privacy-note,
+    .guide-ladder-note {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .bounds-grid {
+      display: grid;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .entry-closed {
+      margin: 0;
+      padding: 12px 14px;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--milk);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .panel-head-inner {
+      margin-top: 22px;
+    }
+
+    .panel-head-inner h3 {
+      font-size: 22px;
+    }
+
     .panel-head h3 {
       margin-bottom: 0;
       font-family: var(--display);
@@ -1859,10 +2041,12 @@
       gap: 6px;
       overflow-x: auto;
       padding-bottom: 8px;
+      scroll-snap-type: x mandatory;
     }
 
     .photo-proof {
       position: relative;
+      scroll-snap-align: start;
       min-width: 150px;
       height: 250px;
       overflow: hidden;
@@ -1996,17 +2180,20 @@
 
     .drape-photo {
       position: relative;
-      height: 230px;
+      aspect-ratio: 2 / 3;
+      height: auto;
       overflow: hidden;
       background: #e4e0d8;
     }
 
+    /* Драпировки – главная цветовая поверхность страницы. Кроп срезал стопы и
+       спорил с подписью «поза остаётся прежней», поэтому кадр показывается
+       целиком, как в .figure-shot и .photo-proof */
     .drape-photo img {
       display: block;
       width: 100%;
       height: 100%;
-      object-fit: cover;
-      object-position: center 12%;
+      object-fit: contain;
     }
 
     .drape-copy {
@@ -2156,16 +2343,15 @@
     .beauty-portrait img {
       display: block;
       width: 100%;
-      height: 420px;
-      object-fit: cover;
-      object-position: center 12%;
+      height: auto;
+      aspect-ratio: 2 / 3;
+      object-fit: contain;
     }
 
+    /* Палитра стояла поверх нижней трети кадра и добивала то, что уже срезал
+       cover. Теперь она идёт под фото обычным блоком */
     .beauty-palette {
-      position: absolute;
-      right: 10px;
-      bottom: 10px;
-      left: 10px;
+      margin: 8px;
       display: grid;
       grid-template-columns: repeat(6, 1fr);
       gap: 3px;
@@ -2189,14 +2375,22 @@
       line-height: 1.5;
     }
 
+    /* Мобильная база – рельс, как .proof-look-rail: два образа в ряд по 170 px
+       превращали доминантный кадр в миниатюру. Сетка возвращается с 700px */
     .look-grid {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-columns: 88%;  /* plain percentage: minmax(0, x) даёт трекам схлопнуться */
+      grid-auto-flow: column;
       gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: thin;
     }
 
     .look-card {
       position: relative;
+      scroll-snap-align: start;
       min-height: 330px;
       overflow: hidden;
       border-radius: 5px;
@@ -2255,9 +2449,10 @@
       gap: 5px;
     }
 
+    /* Кадры полных образов иллюстрировали строки «Верх / Низ / Обувь», причём
+       четвёртая повторяла первую. Строка поискового задания самодостаточна */
     .shopping-item {
       display: grid;
-      grid-template-columns: 58px minmax(0, 1fr);
       gap: 10px;
       align-items: center;
       padding: 10px;
@@ -2265,12 +2460,8 @@
       background: #ece9e2;
     }
 
-    .shopping-item img {
-      width: 58px;
-      height: 78px;
-      object-fit: cover;
-      object-position: center 20%;
-      border-radius: 3px;
+    .plan-card-wide {
+      margin-top: 12px;
     }
 
     .shopping-item strong,
@@ -2407,6 +2598,13 @@
       font-size: 10px;
       font-weight: 760;
       text-decoration: none;
+    }
+
+    .guide-download[disabled] {
+      border: 0;
+      color: rgba(251, 250, 247, 0.92);
+      background: var(--muted);
+      cursor: not-allowed;
     }
 
     .guide-footnote {
@@ -3051,6 +3249,47 @@
       line-height: 1.55;
     }
 
+    .male-hero-answers {
+      display: grid;
+      gap: 8px;
+      margin: 20px 0 0;
+    }
+
+    .male-hero-answer {
+      display: grid;
+      min-height: 56px;
+      padding: 10px 12px;
+      grid-template-columns: 104px minmax(0, 1fr);
+      gap: 12px;
+      align-items: center;
+      border: 1px solid rgba(251, 250, 247, 0.18);
+      border-radius: 4px;
+      background: rgba(251, 250, 247, 0.06);
+    }
+
+    .male-hero-answer strong {
+      color: var(--male-accent);
+      font-size: 11px;
+      line-height: 1.3;
+    }
+
+    .male-hero-answer span {
+      color: rgba(251, 250, 247, 0.92);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .male-proof-unavailable {
+      display: block;
+      max-width: 660px;
+      margin: 0;
+      padding: 10px 12px;
+      border-left: 3px solid var(--male-accent);
+      color: rgba(251, 250, 247, 0.92);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
     .male-decision-flow {
       display: grid;
       gap: 8px;
@@ -3066,6 +3305,29 @@
       border: 1px solid rgba(251, 250, 247, 0.16);
       border-radius: 4px;
       background: rgba(251, 250, 247, 0.06);
+      cursor: default;
+    }
+
+    .male-occasion-card,
+    .male-guide-card,
+    .decision-card {
+      cursor: default;
+    }
+
+    .mirror-frame img,
+    .journey-photo img,
+    .journey-direction img,
+    .case-button img,
+    .proof-source-stage img,
+    .proof-look-card img,
+    .photo-proof img,
+    .drape-photo img,
+    .figure-shot img,
+    .look-card img,
+    .guide-preview img,
+    .weekly-card img {
+      object-fit: contain;
+      object-position: center;
     }
 
     .male-decision-step span {
@@ -3310,6 +3572,20 @@
       line-height: 1.55;
     }
 
+    .male-feature-details {
+      display: grid;
+      gap: 8px;
+      margin-top: 18px;
+    }
+
+    .male-feature-details .faq-item {
+      background: rgba(255, 255, 255, 0.72);
+    }
+
+    .male-feature-details .faq-item strong {
+      color: var(--ink);
+    }
+
     .male-beta-offer {
       display: grid;
       padding: clamp(24px, 5vw, 48px);
@@ -3435,8 +3711,10 @@
       }
 
       .hero-inner {
-        grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
-        grid-template-areas: "copy mirror";
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+          "copy"
+          "mirror";
         grid-template-rows: auto;
         gap: clamp(34px, 5vw, 78px);
         align-content: center;
@@ -3464,7 +3742,7 @@
 
       .journey-visual,
       .journey-panel {
-        min-height: min(72svh, 720px);
+        min-height: 0;
       }
 
       .hero h1 {
@@ -3551,7 +3829,9 @@
       }
 
       .look-grid {
+        grid-auto-flow: row;
         grid-template-columns: repeat(3, minmax(0, 1fr));
+        overflow-x: visible;
       }
 
       .offer {
@@ -3617,6 +3897,21 @@
 
       .hero h1 {
         font-size: clamp(58px, 4.8vw, 68px);
+      }
+
+      .hero-value-contract {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        max-width: 600px;
+        align-items: stretch;
+      }
+
+      .hero-value-contract > div {
+        padding-left: 8px;
+      }
+
+      .hero-value-contract dd {
+        font-size: 11px;
+        line-height: 1.35;
       }
 
       .gates {
@@ -3692,7 +3987,8 @@
 
       .hero h1 {
         max-width: 100%;
-        font-size: clamp(35px, 9.2vw, 39px);
+        padding-right: max(2px, env(safe-area-inset-right));
+        font-size: clamp(35px, 8.8vw, 38px);
         line-height: 1.02;
       }
 
@@ -3830,6 +4126,11 @@
         gap: 5px;
       }
 
+      .male-hero-answer {
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }
+
       .male-hero-board {
         min-height: 390px;
       }
@@ -3862,14 +4163,10 @@
         display: none;
       }
 
+      /* На мобильном все три панели и так лежат линейно, поэтому липкий таббар
+         не давал навигации – только второй sticky-слой под хедером */
       .journey-progress {
-        position: sticky;
-        z-index: 30;
-        top: 56px;
         max-width: none;
-        background: rgba(28, 67, 51, 0.96);
-        box-shadow: 0 10px 28px rgba(6, 15, 11, 0.22);
-        backdrop-filter: blur(14px);
       }
 
       .journey-visual {
@@ -3895,7 +4192,7 @@
         opacity: 1;
         visibility: visible;
         transform: none;
-        scroll-margin-top: 114px;
+        scroll-margin-top: 64px;
       }
 
       .journey-panel-copy {
@@ -3929,6 +4226,18 @@
         display: none;
       }
 
+      .proof-look-rail {
+        grid-template-columns: minmax(0, 1fr);
+        grid-auto-columns: initial;
+        grid-auto-flow: row;
+        overflow: visible;
+        scroll-snap-type: none;
+      }
+
+      .proof-look-card:not([aria-current="true"]) {
+        display: none;
+      }
+
       .brand-copy small {
         display: none;
       }
@@ -3937,6 +4246,7 @@
       .header-link,
       .audience-option,
       .hero-example-link,
+      .continue-down,
       .text-action,
       .mirror-control,
       .journey-step-button,
@@ -3961,7 +4271,7 @@
 
       .header-link,
       .hero-example-link,
-      .scroll-cue,
+      .continue-down,
       .hero-lead,
       .male-hero-board > p,
       .male-section-head > p:not(.eyebrow),
@@ -4005,7 +4315,6 @@
       .mirror-arrow,
       .mirror-credit,
       .gate-number,
-      .gate-visual .gate-step,
       .case-button strong,
       .case-button small,
       .dossier-cover-label strong,
@@ -4143,7 +4452,7 @@
         opacity: 1;
         visibility: visible;
         transform: none;
-        scroll-margin-top: 114px;
+        scroll-margin-top: 64px;
       }
     }
 
@@ -4253,28 +4562,241 @@
         height: 200px;
       }
     }
+
+    /* U-83: structural readability without changing the visual system. */
+    .hero-entry-status {
+      width: fit-content;
+      max-width: 560px;
+      margin: 0;
+      padding: 10px 12px;
+      border: 1px solid rgba(137, 168, 153, 0.62);
+      border-radius: 4px;
+      background: rgba(137, 168, 153, 0.1);
+      color: rgba(251, 250, 247, 0.94);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .journey-stage-toolbar {
+      width: min(100%, 440px);
+      gap: 10px;
+      padding: 10px;
+      border-radius: 5px;
+      background: rgba(251, 250, 247, 0.11);
+    }
+
+    .journey-stage-toolbar[hidden] {
+      display: none;
+    }
+
+    .journey-stage-toolbar strong {
+      color: var(--milk);
+      font-size: 13px;
+    }
+
+    .journey-stage-toolbar progress {
+      width: 100%;
+      height: 8px;
+      accent-color: var(--moss);
+    }
+
+    .journey-stage-controls {
+      display: flex;
+      gap: 8px;
+    }
+
+    .journey-stage-controls button {
+      display: grid;
+      width: 44px;
+      min-height: 44px;
+      place-items: center;
+      border: 1px solid rgba(251, 250, 247, 0.38);
+      border-radius: 4px;
+      background: rgba(251, 250, 247, 0.08);
+      color: var(--milk);
+      cursor: pointer;
+    }
+
+    .journey-stage-controls button:disabled {
+      cursor: default;
+      opacity: 0.42;
+    }
+
+    .guide-disclosure {
+      margin: 0 0 18px;
+      padding: 14px 16px;
+      border: 1px solid rgba(14, 107, 79, 0.44);
+      border-radius: 5px;
+      background: #e5ebe7;
+      color: var(--soft-ink);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    #guides:target .guide-disclosure,
+    .guide-disclosure:focus-visible {
+      outline: 3px solid var(--emerald);
+      outline-offset: 4px;
+    }
+
+    @media (min-width: 700px) and (max-width: 1099px) {
+      .hero-inner {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+          "copy"
+          "mirror";
+        gap: 42px;
+      }
+
+      .mirror,
+      .male-hero-board {
+        width: min(100%, 760px);
+        justify-self: center;
+      }
+    }
+
+    @media (min-width: 1100px) {
+      .hero-inner {
+        grid-template-areas: "copy mirror";
+      }
+    }
+
+    @media (max-width: 699px) {
+      .header-link {
+        display: none;
+      }
+
+      .hero,
+      .hero-inner {
+        min-height: 0;
+      }
+
+      .hero-inner {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+        padding-top: 34px;
+        padding-bottom: 42px;
+      }
+
+      .hero-copy {
+        gap: 14px;
+      }
+
+      .hero .mirror,
+      .hero .male-hero-board,
+      .hero .male-hero-answers,
+      .hero .hero-price-line:not(.hero-entry-status) {
+        display: none;
+      }
+
+      .service-path {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+      }
+
+      .service-path li {
+        grid-template-columns: minmax(92px, 0.32fr) minmax(0, 1fr);
+        gap: 12px;
+        align-items: baseline;
+      }
+
+      .service-path strong,
+      .service-path span {
+        font-size: 14px;
+      }
+
+      .hero-entry-status {
+        width: 100%;
+        font-size: 14px;
+      }
+
+      .male-hero .hero-entry-status span {
+        display: none;
+      }
+
+      .hero .hero-actions {
+        display: grid;
+        gap: 12px;
+      }
+
+      .hero .hero-primary-action {
+        width: 100%;
+      }
+
+      .case-rail {
+        grid-auto-columns: 100%;
+        gap: 0;
+        margin-right: 0;
+        margin-left: 0;
+        padding-right: 0;
+        padding-left: 0;
+        scroll-padding-inline: 0;
+        overscroll-behavior-x: contain;
+      }
+
+      .case-button {
+        width: 100%;
+        scroll-snap-align: start;
+      }
+
+      .case-button strong,
+      .case-button small,
+      .journey-panel-copy p,
+      .proof-look-copy small,
+      .proof-disclosure {
+        font-size: 14px;
+      }
+
+      .journey-progress {
+        display: none;
+      }
+
+      .journey-stage-toolbar:not([hidden]) {
+        display: grid;
+      }
+
+      .journey-panel[hidden] {
+        display: none;
+      }
+    }
+
+    @media (max-width: 699px) and (prefers-reduced-motion: reduce) {
+      .journey-progress {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .journey-stage-toolbar {
+        display: none !important;
+      }
+
+      .journey-panel,
+      .journey-panel[hidden] {
+        display: grid !important;
+      }
+    }
   </style>
 </head>
 <body>
   <a class="skip-link" id="skipLink" href="#result">К примеру разбора</a>
 
   <header class="site-header">
-    <a class="brand" id="brandLink" href="#top" aria-label="ЭЙО, персональный стилист">
+    <a class="brand" id="brandLink" href="#top" aria-label="ЭЙО, персональный ИИ-стилист">
       <span class="brand-copy">
         <strong>эйо</strong>
-        <small>персональный стилист</small>
+        <small>персональный ИИ-стилист</small>
       </span>
     </a>
     <fieldset class="audience-switcher">
-      <legend class="sr-only" id="audienceLegend">Версия сайта</legend>
+      <legend class="audience-legend" id="audienceLegend">Для кого разбор?</legend>
       <div class="audience-options" role="radiogroup" aria-labelledby="audienceLegend">
-        <input class="audience-input" type="radio" name="audience" id="audienceFemale" value="female" checked>
+        <input class="audience-input" type="radio" name="audience" id="audienceFemale" value="female" tabindex="0" checked>
         <label class="audience-option" for="audienceFemale">
           <span class="audience-symbol" aria-hidden="true">♀</span>
           <span>Женщина</span>
           <span class="audience-check" aria-hidden="true">✓</span>
         </label>
-        <input class="audience-input" type="radio" name="audience" id="audienceMale" value="male">
+        <input class="audience-input" type="radio" name="audience" id="audienceMale" value="male" tabindex="-1">
         <label class="audience-option" for="audienceMale">
           <span class="audience-symbol" aria-hidden="true">♂</span>
           <span>Мужчина</span>
@@ -4282,19 +4804,23 @@
         </label>
       </div>
     </fieldset>
-    <a class="header-link" id="headerOfferLink" href="#offer">Условия участия</a>
+    <a class="header-link" id="headerOfferLink" href="#offer">Что входит</a>
   </header>
   <p class="sr-only" id="audienceStatus" role="status" aria-live="polite"></p>
   <noscript>
-    <p class="noscript-note">Переключатель версий и интерактивный пример разбора работают только с включённым JavaScript. Без него страница читается как текст, а примеры гида доступны файлами: <a href="./guides/own-style.pdf">Свой стиль</a>, <a href="./guides/going-out.pdf">Образ на выход</a>, <a href="./guides/new-hair.pdf">Новые волосы</a>, <a href="./guides/black-only.pdf">Только чёрное</a>, <a href="./guides/fresh.pdf">Хочу свежее</a>, <a href="./guides/references.pdf">Как в рефах</a></p>
+    <p class="noscript-note"><strong>Превью ниже – демо, созданные с помощью ИИ, а не клиентские результаты.</strong> Переключатель версий и интерактивный пример разбора работают только с включённым JavaScript. PDF-ссылки не публикуются без отдельной проверки материалов</p>
   </noscript>
   <script>
     window.__eyoSyncAudienceChrome?.();
-    document.getElementById(
+    const initialAudienceInput = document.getElementById(
       document.documentElement.dataset.audience === "male"
         ? "audienceMale"
         : "audienceFemale"
-    ).checked = true;
+    );
+    initialAudienceInput.checked = true;
+    document.querySelectorAll('input[name="audience"]').forEach((input) => {
+      input.tabIndex = input === initialAudienceInput ? 0 : -1;
+    });
   </script>
 
   <main id="top" data-audience-panel="female" aria-hidden="false">
@@ -4302,25 +4828,24 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-inner">
         <div class="hero-copy">
-          <h1 id="hero-title">ЭЙО – персональный разбор стиля в Telegram</h1>
-          <p class="hero-lead">Три версии образа примеряются на твоих фото, выбранную получаешь собранной целиком: сочетания, план и итоговый PDF</p>
+          <p class="eyebrow">Персональный ИИ-стилист</p>
+          <h1 id="hero-title">Пойми, что работает именно для тебя, и собери стиль под свою жизнь</h1>
+          <p class="hero-lead">Получишь личную диагностику, сравнение того же человека А → Б, три направления, шесть готовых образов и объяснение решений. Сначала используем твой гардероб; товарные ссылки добавляем только для проверенных региона и источника</p>
+          <dl class="hero-value-contract" aria-label="Почему и как начать разбор">
+            <div><dt>Почему ЭЙО</dt><dd>Не отдельный prompt и не список вещей: ЭЙО связывает твою цель, подходящие фото, гардероб, сравнение вариантов и критерии примерки в один процесс</dd></div>
+            <div><dt>Почему сейчас</dt><dd>Если есть реальный повод или повторяющийся выбор, сначала проверяешь направление, а затем решаешь, что примерять и искать</dd></div>
+            <div><dt>После нажатия</dt><dd>Выбираешь задачу и границы, подтверждаешь условия, затем отправляешь пять подходящих фото</dd></div>
+          </dl>
           <div class="hero-actions">
-            <a class="button" href="https://t.me/eyostylist_bot?start=site" data-action="telegram-handoff" data-telemetry-event="cta_primary" data-telemetry-placement="hero">Начать бесплатный разбор по приглашению</a>
-            <a class="hero-example-link" href="#result" data-telemetry-event="cta_secondary" data-telemetry-placement="hero_result">Посмотреть готовый разбор</a>
+            <button class="button hero-primary-action" type="button" data-action="telegram-handoff" data-handoff-audience="female" data-telemetry-event="cta_primary" data-telemetry-placement="hero" disabled>Получить персональный разбор</button>
+            <a class="hero-example-link" href="#result" data-telemetry-event="cta_secondary" data-telemetry-placement="hero_result">Посмотреть пример результата</a>
           </div>
-          <p class="hero-price-line">
-            <strong>Бесплатный закрытый пилот по приглашению</strong>
-            <span>Только 18+. Нужна честная обратная связь. Участие подтверждаем отдельно в Telegram</span>
-          </p>
-          <p class="hero-proof-line">
-            <span>Лицо, фигура и личные детали сохраняются</span>
-          </p>
-          <a class="scroll-cue" href="#how">Дальше пять шагов истории: как работает, шесть кейсов, готовый гид, условия и ответы <b aria-hidden="true">↓</b></a>
+          <a class="continue-down" href="#how">Продолжить вниз: как проходит разбор <span aria-hidden="true">↓</span></a>
         </div>
         <div class="mirror" id="mirror">
           <div class="mirror-stage">
             <div class="mirror-frame">
-              <img class="mirror-before" id="mirrorBeforeImage" src="./imgs/case-curvy-studio-a.jpg" alt="Исходный образ девушки в полный рост">
+              <img class="mirror-before" id="mirrorBeforeImage" src="./imgs/case-curvy-studio-a.jpg" alt="Исходное фото до разбора">
               <span class="mirror-frame-label">Сейчас</span>
               <span class="mirror-point-label">ТОЧКА А</span>
             </div>
@@ -4346,29 +4871,36 @@
         <div class="journey-shell">
           <div class="journey-copy">
             <p class="eyebrow">Как работает ЭЙО</p>
-            <h2 id="journey-title">Три шага: фото, три версии, итоговый PDF</h2>
-            <div class="journey-progress" role="tablist" aria-label="Три шага">
-              <button class="journey-step-button" type="button" role="tab" id="journey-tab-0" data-action="journey-step" data-value="0" aria-selected="true" aria-controls="journey-panel-0">1. Фото → годятся ли кадры</button>
-              <button class="journey-step-button" type="button" role="tab" id="journey-tab-1" tabindex="-1" data-action="journey-step" data-value="1" aria-selected="false" aria-controls="journey-panel-1">2. Три версии → твоя</button>
-              <button class="journey-step-button" type="button" role="tab" id="journey-tab-2" tabindex="-1" data-action="journey-step" data-value="2" aria-selected="false" aria-controls="journey-panel-2">3. Выбор → итоговый PDF</button>
-              <span class="journey-progress-track" aria-hidden="true"><span class="journey-progress-fill" id="journeyProgressFill"></span></span>
-            </div>
-            <div class="journey-stage-copy" aria-live="polite">
-              <span id="journeyKicker">Шаг 1</span>
-              <h3 id="journeyStageTitle">Сначала фиксируем задачу и границы</h3>
-              <p id="journeyStageText">Ты присылаешь пять фото и один реальный повод. Получаешь ответ, годятся ли кадры для разбора</p>
+            <h2 id="journey-title">От фото к готовому решению</h2>
+            <ol class="service-path" aria-label="Четыре этапа работы ЭЙО">
+              <li><strong>1. Фото</strong><span>Проверяем, подходят ли кадры</span></li>
+              <li><strong>2. Диагностика и цель</strong><span>Разбираем кадры под выбранный повод и впечатление</span></li>
+              <li><strong>3. А → Б</strong><span>Сравниваешь исходник и варианты образа</span></li>
+              <li><strong>4. Готовый результат</strong><span>Образы, объяснения, критерии и план</span></li>
+            </ol>
+            <ol class="journey-progress" aria-label="Три обычных шага">
+              <li class="journey-step-label">1. Фото → годятся ли кадры</li>
+              <li class="journey-step-label">2. Три версии → твоя</li>
+              <li class="journey-step-label">3. Выбор → личный гид</li>
+            </ol>
+            <div class="journey-stage-toolbar" id="journeyStageToolbar" role="group" aria-label="Переключить шаг" hidden>
+              <strong id="journeyStageProgress" role="status" aria-live="polite" aria-atomic="true">1 / 3</strong>
+              <progress id="journeyStageMeter" max="3" value="1" aria-label="Прогресс: шаг 1 из 3">1 / 3</progress>
+              <div class="journey-stage-controls">
+                <button type="button" data-action="journey-prev" aria-label="Предыдущий шаг" disabled>←</button>
+                <button type="button" data-action="journey-next" aria-label="Следующий шаг">→</button>
+              </div>
             </div>
             <div class="journey-actions">
               <button class="text-action" type="button" data-action="open-flow" data-telemetry-placement="journey">Как подготовиться к разбору</button>
-              <p class="journey-fomo">В конце третьего шага у тебя итоговый PDF. Бесплатно по приглашению, только 18+. Участие подтверждаем отдельно</p>
+              <p class="journey-fomo">В конце третьего шага структура личного гида собрана вокруг выбранного направления</p>
             </div>
           </div>
           <div class="journey-visual" id="journeyVisual">
-            <span class="journey-media-counter" id="journeyMediaCounter" aria-live="polite">1 / 5</span>
-            <div class="journey-panel is-active" id="journey-panel-0" role="tabpanel" aria-labelledby="journey-tab-0">
+            <article class="journey-panel is-active" id="journey-panel-0" data-journey-stage="0" aria-labelledby="journey-panel-title-0" tabindex="-1">
               <div class="journey-panel-copy">
                 <span>Шаг 1</span>
-                <h3>Сначала фиксируем задачу и границы</h3>
+                <h3 id="journey-panel-title-0">Сначала фиксируем задачу и границы</h3>
                 <p>Ты присылаешь пять фото и один реальный повод. Получаешь ответ, годятся ли кадры для разбора</p>
               </div>
               <div class="journey-photo-grid" role="group" aria-label="Пять исходных фотографий">
@@ -4393,11 +4925,11 @@
                   <span>Любимый образ</span>
                 </figure>
               </div>
-            </div>
-            <div class="journey-panel" id="journey-panel-1" role="tabpanel" aria-labelledby="journey-tab-1">
+            </article>
+            <article class="journey-panel is-active" id="journey-panel-1" data-journey-stage="1" aria-labelledby="journey-panel-title-1" tabindex="-1">
               <div class="journey-panel-copy">
                 <span>Шаг 2</span>
-                <h3>Сравни три версии на себе</h3>
+                <h3 id="journey-panel-title-1">Сравни три версии на себе</h3>
                 <p>Ты сравниваешь три направления на своих фото. Получаешь одно, в котором узнаёшь себя</p>
               </div>
               <div class="journey-directions" role="group" aria-label="Три направления образа">
@@ -4414,12 +4946,12 @@
                   <span>Смелее</span>
                 </figure>
               </div>
-            </div>
-            <div class="journey-panel" id="journey-panel-2" role="tabpanel" aria-labelledby="journey-tab-2">
+            </article>
+            <article class="journey-panel is-active" id="journey-panel-2" data-journey-stage="2" aria-labelledby="journey-panel-title-2" tabindex="-1">
               <div class="journey-panel-copy">
                 <span>Шаг 3</span>
-                <h3>Выбор превращается в полный результат</h3>
-                <p>Ты подтверждаешь выбор. Получаешь итоговый PDF: цвета, волосы, макияж, шесть образов, план и точные поисковые задания</p>
+                <h3 id="journey-panel-title-2">Выбор превращается в полный результат</h3>
+                <p>После выбора собирается личный гид: цвета, волосы, макияж, шесть образов, план примерки и точные поисковые задания</p>
               </div>
               <div class="journey-delivery">
                 <figure class="journey-guide">
@@ -4427,7 +4959,7 @@
                 </figure>
                 <div class="journey-shopping">
                   <h3>План полезен и без покупок</h3>
-                  <p>Товарные ссылки возможны только для поддерживаемого региона и принятого источника</p>
+                  <p>Сначала сочетания из твоего гардероба, потом поисковые задания</p>
                   <div class="journey-shop-card">
                     <span><strong>Сначала свой гардероб</strong>Сочетания и примерка без обязательных покупок</span>
                     <b>База</b>
@@ -4442,45 +4974,44 @@
                   </div>
                 </div>
               </div>
-            </div>
+            </article>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="decision-section" aria-labelledby="process-title">
-      <div class="container decision-grid">
-        <article class="decision-card">
-          <p class="eyebrow">Почему не сделать всё самой?</p>
-          <h2 id="process-title">Можно искать самой. ЭЙО собирает решение целиком</h2>
-          <p>Самостоятельно нужно сформулировать задачу, отобрать референсы, сравнить варианты, проверить узнаваемость и собрать сочетания. В ЭЙО эти шаги идут по одному сценарию, а ключевой выбор остаётся за тобой</p>
-          <div class="decision-proof" role="group" aria-label="Четыре шага процесса ЭЙО">
-            <span>Повод и границы</span><span>Три версии</span><span>Твой выбор</span><span>Полный результат</span>
-          </div>
-          <button class="text-action" type="button" data-action="open-flow" data-telemetry-placement="diy">Как подготовиться к разбору</button>
-        </article>
-        <article class="decision-card">
-          <p class="eyebrow">Чем это отличается от обычного ChatGPT?</p>
-          <h3>ЭЙО задаёт процесс: brief, границы, три направления, проверка узнаваемости и QA</h3>
-          <p>ЭЙО использует внешние ИИ-инструменты для отдельных этапов анализа и визуализации. Наш процесс задаёт полный brief, границы изменений, три сопоставимых направления, проверку узнаваемости, fashion QA и контроль результата перед отправкой</p>
-          <a class="hero-example-link" href="#result" data-telemetry-event="cta_secondary" data-telemetry-placement="process_result">Посмотреть готовый разбор</a>
-        </article>
-        <article class="decision-card">
-          <p class="eyebrow">Почему одна вещь не решает вопрос?</p>
-          <h3>Трудно не найти вещь, а собрать сочетание</h3>
-          <p>Один и тот же силуэт читается по-разному в зависимости от цвета у лица, фактуры ткани и порядка слоёв. В разборе эти три вещи сведены вместе: палитра проверяется рядом с лицом на одном фото, фактуры и длины подбираются под выбранное направление, а многослойный образ собирается целиком, а не по одной вещи</p>
-          <div class="decision-proof" role="group" aria-label="Что сводится в одном решении">
-            <span>Цвет у лица</span><span>Фактура</span><span>Силуэт</span><span>Слои</span><span>Готовый образ</span>
-          </div>
-        </article>
-        <article class="decision-card">
-          <p class="eyebrow">Почему не живой стилист?</p>
-          <h3>Рядом с каждым выводом написано, почему так</h3>
-          <p>Рядом с каждым выводом написано, почему так: какой оттенок поддерживает лицо, какая длина работает с выбранным силуэтом, что заменить и на что смотреть при примерке. Результат остаётся текстом и файлом, к нему можно вернуться через месяц. Живая примерка в магазине, шоппинг-сопровождение и подгонка по фигуре остаются работой человека рядом с тобой</p>
-        </article>
+    <section class="decision-section" id="female-objections" aria-labelledby="process-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Перед разбором</p>
+          <h2 id="process-title">Пять вопросов перед первым фото</h2>
+        </div>
+        <div class="faq-list" data-objection-sequence="generic-ai,human-stylist,why-now,privacy,no-photo">
+          <details class="faq-item">
+            <summary>Почему не спросить обычный ChatGPT?</summary>
+            <p>Обычный чат отвечает на один prompt. ЭЙО ведёт процесс: фиксирует цель и границы, проверяет пригодность фото, показывает сопоставимые направления на одном человеке и объясняет выбор в личном гиде</p>
+          </details>
+          <details class="faq-item">
+            <summary>Почему не пойти к живому стилисту?</summary>
+            <p>ЭЙО объясняет наблюдения, привязанные к принятому кадру и выбранной цели. Живая примерка, сопровождение в магазине и подгонка одежды требуют человека рядом</p>
+          </details>
+          <details class="faq-item">
+            <summary>Почему разбираться сейчас?</summary>
+            <p>Если есть реальный повод или повторяющийся выбор, можно начать с вещей, которые уже есть. Сначала проверяешь направление и критерии примерки, потом решаешь, что искать. Сколько покупок получится избежать, не обещаем</p>
+          </details>
+          <details class="faq-item">
+            <summary>Где проходит граница приватности?</summary>
+            <p>Персональная диагностика начинается только после согласия и утверждённого срока хранения. Фото не используются для обучения или рекламы, а визуальные примерки можно отключить</p>
+          </details>
+          <details class="faq-item">
+            <summary>Можно начать без фотографий?</summary>
+            <p>До отправки фото можно сформулировать повод, желаемое впечатление, ограничения и разобрать гардероб по твоему описанию. Без подходящих для разбора кадров ЭЙО не делает персональных наблюдений и визуальных примерок</p>
+          </details>
+        </div>
       </div>
     </section>
 
+    <span id="resultSourceAnchor" hidden></span>
     <section class="section dark" id="result" aria-labelledby="result-title">
       <div class="container">
         <div class="section-head">
@@ -4489,7 +5020,7 @@
           <p>Демо, создано с помощью ИИ. Это не клиентский кейс. Выбери знакомую ситуацию и открой любую часть разбора: каждое решение показано на фото и объяснено</p>
         </div>
         <noscript>
-          <p class="noscript-note">Интерактивный пример разбора собирается скриптом. Без JavaScript откройте те же шесть примеров файлами: <a href="./guides/own-style.pdf">Свой стиль</a>, <a href="./guides/going-out.pdf">Образ на выход</a>, <a href="./guides/new-hair.pdf">Новые волосы</a>, <a href="./guides/black-only.pdf">Только чёрное</a>, <a href="./guides/fresh.pdf">Хочу свежее</a>, <a href="./guides/references.pdf">Как в рефах</a></p>
+          <p class="noscript-note">Интерактивный пример разбора собирается скриптом. Без JavaScript страница остаётся текстовой, а изображения ниже показывают только визуальные демо-превью без ссылок на PDF</p>
         </noscript>
         <div class="case-progress">
           <strong id="caseProgress">1 / 6</strong>
@@ -4503,20 +5034,20 @@
           <div class="proof-sequence-head">
             <p class="eyebrow">До и после без подмены</p>
             <h3 id="proofSequenceTitle">Сначала исходный кадр. Затем все направления для этой истории</h3>
-            <p>Точка А остаётся неизменной. В Точке Б показаны только привязанные к выбранному кейсу demo-направления</p>
+            <p>Точка А остаётся неизменной. В точке Б показаны только направления, связанные с выбранной историей</p>
           </div>
           <div class="proof-layout">
             <article class="proof-point proof-point-a" data-proof-stage="as-is">
               <div class="proof-point-head">
-                <strong class="proof-point-label">ТОЧКА А / AS IS</strong>
+                <strong class="proof-point-label">ТОЧКА А / КАК СЕЙЧАС</strong>
                 <span>Неизменённое исходное фото</span>
               </div>
               <div class="proof-source-stage">
                 <img id="proofSourceImage" src="./imgs/case-curvy-studio-a.jpg" alt="Свой стиль: неизменённое исходное фото" loading="lazy" decoding="async">
-                <div class="proof-source-layer" id="proofSourceLayer" role="group" aria-label="Принятые наблюдения на исходном фото" hidden></div>
+                <div class="proof-source-layer" id="proofSourceLayer" role="group" aria-label="Диагностические наблюдения только при точной привязке к исходному фото" data-diagnostic-binding-state="missing" hidden></div>
               </div>
               <div class="proof-source-caption" id="proofSourceCaption"></div>
-              <div class="proof-source-evidence" id="proofSourceEvidence" data-state="unavailable"></div>
+              <div class="proof-source-evidence" id="proofSourceEvidence" data-state="missing-binding" aria-live="polite" aria-atomic="true"><strong>Исходное демо-фото без пометок</strong><span>Для этого кадра нет принятой привязки диагностических наблюдений</span></div>
             </article>
             <div class="proof-transition" role="group" aria-label="Переход от точки А к точке Б">
               <strong>А → Б</strong>
@@ -4524,7 +5055,7 @@
             </div>
             <article class="proof-point proof-point-b" data-proof-stage="to-be">
               <div class="proof-point-head">
-                <strong class="proof-point-label">ТОЧКА Б / TO BE</strong>
+                <strong class="proof-point-label">ТОЧКА Б / КАК БУДЕТ</strong>
                 <span>Все принятые направления этого кейса</span>
               </div>
               <div class="proof-look-toolbar">
@@ -4537,7 +5068,7 @@
               <div class="proof-look-rail" id="proofLookRail" role="group" aria-label="Шесть направлений точки Б"></div>
             </article>
           </div>
-          <p class="proof-disclosure" id="proofDisclosure">Точка А: лицензированное исходное фото. Точка Б: demo, создано с помощью ИИ. Это не клиентский кейс и не обещание идентичного результата</p>
+          <p class="proof-disclosure" id="proofDisclosure">Точка А: исходное демо-фото. Точка Б: демо, созданное с помощью ИИ. Это не клиентский кейс и не обещание идентичного результата</p>
           <p class="sr-only" id="proofStatus" role="status" aria-live="polite" aria-atomic="true"></p>
         </section>
         <article class="dossier">
@@ -4545,7 +5076,7 @@
             <div class="dossier-cover-image">
               <div class="blueprint-image-stage" id="blueprintImageStage">
                 <img id="dossierCoverImage" src="./imgs/case-curvy-studio-fashion-v10.jpg" alt="Персональный образ девушки в полный рост" loading="lazy" decoding="async">
-                <div class="blueprint-layer" id="blueprintLayer" role="group" aria-label="Диагностические наблюдения на демонстрационном фото"></div>
+                <div class="blueprint-layer" id="blueprintLayer" data-marker-policy="none-on-to-be" aria-label="Диагностические маркеры на точке Б отключены" hidden></div>
               </div>
               <div class="dossier-cover-label">
                 <div>
@@ -4558,21 +5089,20 @@
             <div class="dossier-summary">
               <p class="eyebrow">Личный имиджбук</p>
               <h3 id="dossierTitle">Твоя версия, собранная целиком</h3>
-              <p id="dossierLead">Мягкая осень, ясная линия талии, три варианта волос и спокойный изумруд рядом с лицом</p>
+              <p id="dossierLead">Мягкая осень, ясная линия талии, три формы волос и три направления цвета, спокойный изумруд рядом с лицом</p>
               <div class="blueprint-card" id="blueprintCard" aria-live="polite"></div>
               <div class="dossier-stats">
                 <div class="dossier-stat"><strong>5</strong><span>исходных фото</span></div>
                 <div class="dossier-stat"><strong>18</strong><span>личных оттенков</span></div>
                 <div class="dossier-stat"><strong>6</strong><span>готовых образов</span></div>
               </div>
-              <div class="blueprint-list" id="blueprintList" role="group" aria-label="Полный список диагностических наблюдений"></div>
             </div>
           </div>
           <div class="dossier-tabs" id="dossierTabs" role="tablist" aria-label="Части персонального разбора"></div>
           <div class="dossier-panel" id="dossierPanel" role="tabpanel" tabindex="0"></div>
         </article>
         <div class="hero-actions">
-          <a class="button" href="https://t.me/eyostylist_bot?start=site" data-action="telegram-handoff" data-telemetry-event="cta_primary" data-telemetry-placement="result">Начать бесплатный разбор по приглашению</a>
+          <a class="hero-example-link" href="#photo-privacy">Как используются фотографии</a>
         </div>
       </div>
     </section>
@@ -4580,79 +5110,90 @@
     <section class="guide-section" id="guides" aria-labelledby="guides-title">
       <div class="container">
         <div class="guide-intro">
-          <p class="eyebrow">Твой файл после разбора</p>
-          <h2 id="guides-title">Вот что останется у тебя после разбора</h2>
-          <p>Открой любой пример: 8 страниц PDF. Внутри личная палитра, волосы, силуэты, макияж, украшения и уход. В конце – шесть готовых образов, понятный план, чек-лист примерки и точные поисковые задания</p>
+          <p class="eyebrow">Личный гид</p>
+          <h2 id="guides-title">Что именно входит в результат</h2>
+          <p>Личный гид фиксирует выбранную цель и границы, принятые наблюдения по исходным фото, палитру, три направления по два образа, варианты волос, критерии посадки и композиции, план примерки и точные задания для поиска</p>
         </div>
-        <div class="guide-grid" role="group" aria-label="Шесть примеров персонального гида">
+        <details class="faq-item learning-details">
+          <summary>Что ты научишься замечать сама</summary>
+          <ul>
+            <li><strong>Цвет:</strong> как сравнивать оттенки рядом с лицом при одинаковом свете</li>
+            <li><strong>Волосы:</strong> как длина, форма и фактура меняют композицию образа</li>
+            <li><strong>Посадка:</strong> где проверять длину, натяжение, объём и свободу движения</li>
+            <li><strong>Композиция:</strong> как слои, пропорции и акцент помогают выбранной цели</li>
+          </ul>
+          <p>Каждое доступное наблюдение в демо связывает признаки на исходном кадре, их эффект для выбранной цели и безопасное действие для проверки</p>
+        </details>
+        <p class="guide-disclosure" id="guideDisclosure" role="note" tabindex="-1"><strong>Демо, не клиентский результат.</strong> Сейчас показаны только визуальные превью, ссылки на PDF не опубликованы</p>
+        <div class="guide-grid" role="group" aria-label="Шесть визуальных превью персонального гида" aria-describedby="guideDisclosure" data-guide-release-state="closed" data-guide-release-count="0">
           <article class="guide-card">
-            <a class="guide-preview" href="./guides/own-style.pdf" target="_blank" rel="noopener" aria-label="Открыть пример Свой стиль">
+            <div class="guide-preview" data-guide-preview-id="own-style">
               <img src="./guides/own-style-preview.png" alt="Первая страница персонального гида Свой стиль" loading="lazy" decoding="async">
               <img class="guide-inside" src="./guides/own-style-inside.png" alt="Разворот гида Свой стиль" loading="lazy" decoding="async">
-            </a>
+            </div>
             <div class="guide-copy">
               <h3>Свой стиль</h3>
               <p>Цвет, мягкая линия силуэта и комфортная капсула для обычной жизни</p>
-              <a class="guide-download" href="./guides/own-style.pdf" target="_blank" rel="noopener" download>Скачать пример PDF</a>
+              <button class="guide-download" type="button" data-guide-id="own-style" aria-label="Демо-превью Свой стиль. Ссылка на PDF не опубликована" aria-disabled="true" disabled>Демо-превью</button>
             </div>
           </article>
           <article class="guide-card">
-            <a class="guide-preview" href="./guides/going-out.pdf" target="_blank" rel="noopener" aria-label="Открыть пример Образ на выход">
+            <div class="guide-preview" data-guide-preview-id="going-out">
               <img src="./guides/going-out-preview.png" alt="Первая страница персонального гида Образ на выход" loading="lazy" decoding="async">
               <img class="guide-inside" src="./guides/going-out-inside.png" alt="Разворот гида Образ на выход" loading="lazy" decoding="async">
-            </a>
+            </div>
             <div class="guide-copy">
               <h3>Образ на выход</h3>
               <p>Выразительная версия для свидания, вечеринки и красивых фотографий</p>
-              <a class="guide-download" href="./guides/going-out.pdf" target="_blank" rel="noopener" download>Скачать пример PDF</a>
+              <button class="guide-download" type="button" data-guide-id="going-out" aria-label="Демо-превью Образ на выход. Ссылка на PDF не опубликована" aria-disabled="true" disabled>Демо-превью</button>
             </div>
           </article>
           <article class="guide-card">
-            <a class="guide-preview" href="./guides/new-hair.pdf" target="_blank" rel="noopener" aria-label="Открыть пример Новые волосы">
+            <div class="guide-preview" data-guide-preview-id="new-hair">
               <img src="./guides/new-hair-preview.png" alt="Первая страница персонального гида Новые волосы" loading="lazy" decoding="async">
               <img class="guide-inside" src="./guides/new-hair-inside.png" alt="Разворот гида Новые волосы" loading="lazy" decoding="async">
-            </a>
+            </div>
             <div class="guide-copy">
               <h3>Новые волосы</h3>
-              <p>Три формы стрижки и три направления окрашивания: тон, техника, уход и что проверить в салоне до покраски</p>
-              <a class="guide-download" href="./guides/new-hair.pdf" target="_blank" rel="noopener" download>Скачать пример PDF</a>
+              <p>Разбор под смену длины и цвета. На превью показаны диагностика, палитра и образ, три формы и три направления цвета идут в личном разборе</p>
+              <button class="guide-download" type="button" data-guide-id="new-hair" aria-label="Демо-превью Новые волосы. Ссылка на PDF не опубликована" aria-disabled="true" disabled>Демо-превью</button>
             </div>
           </article>
           <article class="guide-card">
-            <a class="guide-preview" href="./guides/black-only.pdf" target="_blank" rel="noopener" aria-label="Открыть пример Только чёрное">
+            <div class="guide-preview" data-guide-preview-id="black-only">
               <img src="./guides/black-only-preview.png" alt="Первая страница персонального гида Только чёрное" loading="lazy" decoding="async">
               <img class="guide-inside" src="./guides/black-only-inside.png" alt="Разворот гида Только чёрное" loading="lazy" decoding="async">
-            </a>
+            </div>
             <div class="guide-copy">
               <h3>Только чёрное</h3>
               <p>Любимый чёрный остаётся базой и получает подходящие оттенки, фактуры и акценты</p>
-              <a class="guide-download" href="./guides/black-only.pdf" target="_blank" rel="noopener" download>Скачать пример PDF</a>
+              <button class="guide-download" type="button" data-guide-id="black-only" aria-label="Демо-превью Только чёрное. Ссылка на PDF не опубликована" aria-disabled="true" disabled>Демо-превью</button>
             </div>
           </article>
           <article class="guide-card">
-            <a class="guide-preview" href="./guides/fresh.pdf" target="_blank" rel="noopener" aria-label="Открыть пример Хочу свежее">
+            <div class="guide-preview" data-guide-preview-id="fresh">
               <img src="./guides/fresh-preview.png" alt="Первая страница персонального гида Хочу свежее" loading="lazy" decoding="async">
               <img class="guide-inside" src="./guides/fresh-inside.png" alt="Разворот гида Хочу свежее" loading="lazy" decoding="async">
-            </a>
+            </div>
             <div class="guide-copy">
               <h3>Хочу свежее</h3>
               <p>Лёгкие цвета, живая фактура волос и современный городской образ</p>
-              <a class="guide-download" href="./guides/fresh.pdf" target="_blank" rel="noopener" download>Скачать пример PDF</a>
+              <button class="guide-download" type="button" data-guide-id="fresh" aria-label="Демо-превью Хочу свежее. Ссылка на PDF не опубликована" aria-disabled="true" disabled>Демо-превью</button>
             </div>
           </article>
           <article class="guide-card">
-            <a class="guide-preview" href="./guides/references.pdf" target="_blank" rel="noopener" aria-label="Открыть пример Как в рефах">
+            <div class="guide-preview" data-guide-preview-id="references">
               <img src="./guides/references-preview.png" alt="Первая страница персонального гида Как в рефах" loading="lazy" decoding="async">
               <img class="guide-inside" src="./guides/references-inside.png" alt="Разворот гида Как в рефах" loading="lazy" decoding="async">
-            </a>
+            </div>
             <div class="guide-copy">
               <h3>Как в рефах</h3>
               <p>Любимое настроение из сохранённых образов переводится в твою внешность и жизнь</p>
-              <a class="guide-download" href="./guides/references.pdf" target="_blank" rel="noopener" download>Скачать пример PDF</a>
+              <button class="guide-download" type="button" data-guide-id="references" aria-label="Демо-превью Как в рефах. Ссылка на PDF не опубликована" aria-disabled="true" disabled>Демо-превью</button>
             </div>
           </article>
         </div>
-        <p class="guide-footnote">Все шесть примеров – демо, созданные с помощью ИИ, а не результаты клиенток. В личном разборе выводы строятся по твоим пяти фото. Товарные ссылки возможны только для поддерживаемого региона и принятого источника. Если подбор товаров недоступен, выдаём разбор стиля без товарных ссылок</p>
+        <p class="guide-footnote">В личном разборе выводы строятся по твоим пяти фото. Товарные ссылки возможны только для поддерживаемого региона и принятого источника. Без подбора товаров ты получаешь разбор стиля с точными заданиями для поиска</p>
       </div>
     </section>
 
@@ -4667,26 +5208,45 @@
       </div>
     </section>
 
+    <section class="section" id="photo-privacy" aria-labelledby="photo-privacy-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">До того, как прислать фото</p>
+          <h2 id="photo-privacy-title">Что происходит с твоими фотографиями</h2>
+          <p>Шесть вопросов, на которые честно отвечать до загрузки, а не после</p>
+        </div>
+        <div class="privacy-grid" role="group" aria-label="Что происходит с фотографиями">
+          <div class="privacy-row"><strong>Зачем</strong><span>Только чтобы собрать твой разбор: цвет, форму, волосы и образы. Ни для обучения моделей, ни для рекламы</span></div>
+          <div class="privacy-row"><strong>Кто видит</strong><span>Стилист, который собирает разбор. Публично твои кадры не появляются</span></div>
+          <div class="privacy-row"><strong>Внешние ИИ-инструменты</strong><span>Для примерок кадры обрабатываются внешними ИИ-сервисами. Примерки можно отключить, тогда разбор идёт текстом и раскладками</span></div>
+          <div class="privacy-row"><strong>Сколько хранятся</strong><span>Срок хранения показываем до отправки фото. Без принятого срока фотографии не запрашиваем</span></div>
+          <div class="privacy-row"><strong>Как удалить раньше</strong><span>Запрос на удаление можно отправить в том же диалоге. Порядок и срок удаления показываем до первого фото</span></div>
+          <div class="privacy-row"><strong>Показать как пример</strong><span>Только по отдельному согласию и только 18+. По умолчанию – нет, отказ ничего не меняет в разборе</span></div>
+        </div>
+        <p class="privacy-note">Сервис для пользователей 18+. Перед отправкой фото ты увидишь условия обработки данных и отдельно подтвердишь согласие</p>
+      </div>
+    </section>
+
     <section class="offer-section" id="offer" aria-labelledby="offer-title">
       <div class="container">
         <div class="offer">
           <div class="offer-copy">
-            <p class="eyebrow">Бесплатный закрытый пилот 18+</p>
-            <h2 id="offer-title">Один разбор. Три версии, выбор и полный результат</h2>
-            <p>Пять фото, три версии на тебе, подробный разбор, шесть образов, личный план, итоговый PDF и одна ограниченная правка</p>
-            <p>Участие бесплатное и только по приглашению. Нужна честная обратная связь. Каждую участницу подтверждаем отдельно в Telegram до отправки фото</p>
+            <p class="eyebrow">Что входит</p>
+            <h2 id="offer-title">Личный гид, собранный вокруг твоей задачи</h2>
+            <p>В нём есть исходная цель, проверяемые наблюдения, три направления, шесть сочетаний, личная палитра, критерии посадки и план примерки</p>
+            <p>Сначала разбираем вещи из твоего гардероба. Для покупок даём точные критерии, чтобы быстрее понимать, что стоит примерять</p>
             <div class="hero-actions">
-              <a class="button" href="https://t.me/eyostylist_bot?start=site" data-action="telegram-handoff" data-telemetry-event="cta_primary" data-telemetry-placement="offer">Начать бесплатный разбор по приглашению</a>
               <button class="text-action" type="button" data-action="open-flow" data-telemetry-placement="offer">Как подготовиться к разбору</button>
+              <a class="text-action" href="#photo-privacy">Как используются фотографии</a>
             </div>
             <div class="female-offer-boundaries" role="group" aria-label="Состав, срок и поддержка">
               <div class="female-offer-boundary">
                 <strong>Состав результата</strong>
-                <span>Три версии, выбранное направление, подробный разбор, шесть образов, план и итоговый PDF. В шести примерах на этой странице – 8 страниц</span>
+                <span>Три версии, выбранное направление, подробный разбор, шесть образов, критерии проверки и план. PDF-превью на странице остаются визуальным демо</span>
               </div>
               <div class="female-offer-boundary">
-                <strong>Срок выдачи</strong>
-                <span>Согласуем отдельно в Telegram после подтверждения участия, качества фото и выбранного направления. Фиксированный SLA не заявляем</span>
+                <strong>Как проходит разбор</strong>
+                <span>Фото и ответы удобно отправить в Telegram, там же сравниваются направления и собирается личный гид</span>
               </div>
               <div class="female-offer-boundary">
                 <strong>Граница поддержки</strong>
@@ -4695,15 +5255,15 @@
             </div>
           </div>
           <div class="offer-list" role="group" aria-label="Состав разбора">
-            <div class="offer-row"><span>Пять исходных фото</span><span>проверка качества в чате</span></div>
-            <div class="offer-row"><span>Три версии образа</span><span>после подтверждения участия и фото</span></div>
-            <div class="offer-row"><span>Полный личный гид</span><span>после выбора направления</span></div>
-            <div class="offer-row"><span>Цвет, волосы, фигура, макияж</span><span>с объяснением каждого вывода</span></div>
+            <div class="offer-row"><span>Пять исходных фото</span><span>проверка света, ракурса и пригодности кадров</span></div>
+            <div class="offer-row"><span>Три версии образа на твоих фото</span><span>примерки можно отключить, тогда разбор идёт текстом и раскладками</span></div>
+            <div class="offer-row"><span>Личный гид</span><span>цель, наблюдения, выбранное направление, объяснения, критерии и план</span></div>
+            <div class="offer-row"><span>Три формы волос и три направления цвета</span><span>плюс цвет, фигура и макияж с объяснением каждого вывода</span></div>
             <div class="offer-row"><span>Шесть образов и капсула</span><span>под твою жизнь</span></div>
             <div class="offer-row"><span>Покупки</span><span>только при поддержке региона и источника</span></div>
             <div class="offer-row"><span>Без подбора товаров</span><span>разбор стиля без товарных ссылок</span></div>
             <div class="offer-row"><span>Одна правка</span><span>после выдачи результата</span></div>
-            <div class="offer-row"><span>Участие</span><span>18+, по приглашению, подтверждается отдельно</span></div>
+            <div class="offer-row"><span>Возраст</span><span>сервис для пользователей 18+</span></div>
           </div>
         </div>
       </div>
@@ -4713,9 +5273,9 @@
       <div class="container weekly-inner">
         <div class="weekly-copy">
           <p class="eyebrow">Если захочется продолжения</p>
-          <h2 id="weekly-title">Позже можно будет продолжить</h2>
-          <p>После первого разбора ЭЙО сможет помогать с новым образом к событию, сезону или покупке без полного повторения. Это возможное продолжение: оно не входит в текущий бесплатный пилот и не подключается автоматически</p>
-          <a class="text-action" href="#offer">Условия текущего пилота</a>
+          <h2 id="weekly-title">Один разбор решает одну задачу</h2>
+          <p>Для нового события, сезона или заметного изменения стиля нужен новый контекст. Базовую диагностику при этом не приходится собирать заново</p>
+          <a class="text-action" href="#offer">Что входит в разбор</a>
         </div>
         <div class="weekly-preview" role="group" aria-label="Примеры еженедельных образов">
           <div class="weekly-card">
@@ -4738,21 +5298,39 @@
       <div class="container">
         <div class="male-section-head">
           <p class="eyebrow">Частые вопросы</p>
-          <h2 id="female-faq-title">Что важно знать до участия</h2>
-          <p>Отдельно фиксируем статус демо, срок выдачи и границы поддержки</p>
+          <h2 id="female-faq-title">Что важно знать о результате</h2>
+          <p>Здесь собраны границы анализа, демо и товарных ссылок</p>
         </div>
         <div class="faq-list">
           <details class="faq-item">
             <summary>Примеры на странице показывают результаты клиенток?</summary>
-            <p>Нет. Это демо, созданные с помощью ИИ, а не клиентские кейсы. В личном разборе выводы строятся по твоим фото после подтверждения участия и согласий</p>
+            <p>Нет. Это демо, созданные с помощью ИИ, а не клиентские кейсы. В личном разборе выводы строятся только по твоим фото и выбранной задаче</p>
           </details>
           <details class="faq-item">
             <summary>Когда будет готов результат?</summary>
-            <p>Срок согласуем отдельно в Telegram после проверки фото и выбора направления. Фиксированный SLA на странице не заявляем</p>
+            <p>Срок зависит от качества исходных фотографий и объёма выбранного разбора. Конкретный срок показываем до отправки фото</p>
           </details>
           <details class="faq-item">
             <summary>Что входит в поддержку после выдачи?</summary>
             <p>Входит одна ограниченная правка. Новый повод, второй полный разбор и постоянное сопровождение обсуждаются отдельно и не входят автоматически</p>
+          </details>
+          <details class="faq-item truth-boundaries" data-truth-boundary-table data-audience-boundary="female">
+            <summary id="female-truth-boundaries-summary">Что ЭЙО не определяет по фото</summary>
+            <p>Слева – то, что по фотографии не определяется. Справа – что вместо этого делает разбор</p>
+            <div class="bounds-grid" role="list" aria-labelledby="female-truth-boundaries-summary">
+              <div class="bounds-row" role="listitem" data-boundary-id="skin-warmth-neutral-reference"><strong>Теплота кожи без нейтрального ориентира в кадре</strong><span>Свет на этом кадре смещён, поэтому теплоту берём из домашней проверки. Светлота и контраст читаются с фото, они ниже</span></div>
+              <div class="bounds-row" role="listitem" data-boundary-id="skin-draping-response"><strong>Реакция кожи на драпировку</strong><span>Проверь дома за две минуты: два платка у лица при дневном свете, смотри на границу подбородка</span></div>
+              <div class="bounds-row" role="listitem" data-boundary-id="face-selfie-perspective"><strong>Черты и форма лица по селфи с вытянутой руки</strong><span>Селфи с вытянутой руки растягивает нос примерно на треть. Пришли кадр с расстояния двух вытянутых рук, тогда разберём черты</span></div>
+              <div class="bounds-row" role="listitem" data-boundary-id="body-type-label"><strong>Тип фигуры как ярлык</strong><span>Ярлыков вроде груши и песочных часов не будет. Скажу, какая линия что делает с силуэтом и что из этого носить</span></div>
+              <div class="bounds-row" role="listitem" data-boundary-id="seasonal-color-type"><strong>Сезон цветотипа как результат</strong><span>Название сезона не помогает у полки. Даю конкретные оттенки и зону, где каждый работает</span></div>
+              <div class="bounds-row" role="listitem" data-boundary-id="hair-lightening-outcome"><strong>Число сеансов осветления, итоговый блонд, процент седины</strong><span>Это покажет тестовая прядь у колориста. Держи заполненную карту, с ней можно прийти к любому мастеру</span></div>
+              <div class="bounds-row" role="listitem" data-boundary-id="measurements-from-photo"><strong>Размер, вес, обхваты по фото</strong><span>Размер, рост и обхваты спрошу у тебя, по фото их не считаю</span></div>
+              <div class="bounds-row" role="listitem" data-boundary-id="fit-in-motion"><strong>Посадка в движении и ощущение ткани в руке</strong><span>Это проверяется только на теле. Вот четыре пункта, что смотреть в примерочной</span></div>
+              <div class="bounds-row" role="listitem" data-boundary-id="missing-material-properties"><strong>Плотность, микронность, подкладка, если полей нет в карточке</strong><span>Плотности в карточке нет, поэтому беру вещь как верхний слой. Как самостоятельный верх она не проверена</span></div>
+              <div class="bounds-row" role="listitem" data-boundary-id="background-socioeconomics"><strong>Город, доход, уровень жизни по фону фотографии</strong><span>Город и бюджет спрошу отдельным вопросом, по фону на фото их не угадываю</span></div>
+              <div class="bounds-row" role="listitem" data-boundary-id="haircut-hair-type"><strong>Форма стрижки под конкретный тип волос</strong><span>Форма под направление – вопрос предпочтения, а не измерения. Выбираешь ты, я показываю, что меняется</span></div>
+              <div class="bounds-row" role="listitem" data-boundary-id="conflicting-proportion-cues"><strong>Короткая нога против высокой талии и другие спорящие признаки</strong><span>Здесь признаки спорят. Даю оба решения, они противоположные, и два кадра, по которым видно, какое твоё</span></div>
+            </div>
           </details>
           <details class="faq-item">
             <summary>Товарные ссылки входят всегда?</summary>
@@ -4768,62 +5346,63 @@
     <section class="hero male-hero" aria-labelledby="male-hero-title">
       <div class="hero-inner">
         <div class="hero-copy">
-          <p class="eyebrow">Мужская версия ЭЙО</p>
-          <h1 id="male-hero-title">Ясный образ под конкретный повод</h1>
-          <p class="hero-lead">Вопрос не в том, что нечего надеть, а в том, что и как покупать. Ты называешь повод и границы, ЭЙО сравнивает три направления и собирает решение: что уже работает в гардеробе, что примерить и что искать дальше</p>
+          <p class="eyebrow">Персональный ИИ-стилист</p>
+          <h1 id="male-hero-title">Собери свой стиль под повод, гардероб и желаемое впечатление</h1>
+          <p class="hero-lead">Получишь личную диагностику, сравнение того же человека А → Б, три направления по два образа и объяснение решений. Сначала используем твой гардероб; товарные ссылки добавляем только для проверенных региона и источника</p>
+          <dl class="hero-value-contract" aria-label="Почему и как начать разбор">
+            <div><dt>Почему ЭЙО</dt><dd>Не отдельный prompt и не список вещей: ЭЙО связывает твою цель, подходящие фото, гардероб, сравнение вариантов и критерии примерки в один процесс</dd></div>
+            <div><dt>Почему сейчас</dt><dd>Если есть реальный повод или повторяющийся выбор, сначала проверяешь направление, а затем решаешь, что примерять и искать</dd></div>
+            <div><dt>После нажатия</dt><dd>Выбираешь задачу и границы, подтверждаешь условия, затем отправляешь пять подходящих фото</dd></div>
+          </dl>
           <div class="hero-actions">
-            <a class="button" href="#male-offer" data-action="male-beta-gate" data-telemetry-placement="hero">Проверить статус мужской beta</a>
-            <a class="hero-example-link" href="#male-result">Что войдёт в разбор</a>
+            <button class="button hero-primary-action" type="button" data-action="telegram-handoff" data-handoff-audience="male" data-telemetry-event="cta_primary" data-telemetry-placement="hero" disabled>Получить персональный разбор</button>
+            <a class="hero-example-link" href="#male-result" data-telemetry-event="cta_secondary" data-telemetry-placement="hero_result">Посмотреть пример результата</a>
           </div>
-          <p class="hero-price-line">
-            <strong>Мужская ветка в проработке, приём не открыт и дата не определена</strong>
-            <span>Эта кнопка остаётся внутри страницы и не ведёт в Telegram до согласования сценария входа в боте</span>
-          </p>
-          <p class="hero-proof-line">
-            <span>Мужские визуальные доказательства закрыты до проверки прав на источник и подтверждённого исходника</span>
-          </p>
-          <a class="scroll-cue" href="#male-jobs">Дальше четыре шага истории: повод, ситуации, состав гида и статус beta <b aria-hidden="true">↓</b></a>
+          <a class="continue-down" href="#male-how">Продолжить вниз: как проходит разбор <span aria-hidden="true">↓</span></a>
+          <p class="male-proof-unavailable" role="note">Принятого исходника и подтверждения возможности его использования нет, поэтому демо-сравнение не показываем</p>
         </div>
         <aside class="male-hero-board" aria-labelledby="male-board-title">
           <div>
-            <span class="male-evidence-status">Схема результата, не клиентский кейс</span>
-            <h2 id="male-board-title">От повода к решению, которое можно проверить на примерке</h2>
-            <p>Мужские фото, before/after и клиентские результаты не подменяются чужими изображениями. До одобрения визуальных материалов показываем только структуру решения</p>
+            <span class="male-evidence-status">Честное сравнение А → Б</span>
+            <h2 id="male-board-title">Один человек, один повод, понятные изменения</h2>
+            <p>Сравнение относится к одному человеку и одному поводу. Точка Б объясняет только изменения в образе</p>
           </div>
-          <div class="male-decision-flow" role="group" aria-label="Схема изменения">
-            <div class="male-decision-step"><span>До</span><strong>Повод есть, вещи выбираются по отдельности</strong></div>
-            <div class="male-decision-step"><span>Сравнение</span><strong>Три направления под одно заданное тобой впечатление</strong></div>
-            <div class="male-decision-step"><span>После</span><strong>Один выбор, сочетания и понятный план примерки</strong></div>
+          <div class="male-decision-flow" role="group" aria-label="Правила сравнения от точки А к точке Б" data-male-hero-proof="as-is-to-be" data-proof-state="unavailable">
+            <div class="male-decision-step"><span>ТОЧКА А / AS IS</span><strong>Исходный кадр без изменений</strong></div>
+            <div class="male-decision-step"><span>А → Б</span><strong>Тот же человек, тот же повод, выбранное впечатление</strong></div>
+            <div class="male-decision-step"><span>ТОЧКА Б / TO BE</span><strong>Целевой образ и короткое объяснение каждого изменения</strong></div>
           </div>
         </aside>
+      </div>
+    </section>
+
+    <section class="male-section soft male-how" id="male-how" aria-labelledby="male-how-title">
+      <div class="container">
+        <div class="male-section-head">
+          <p class="eyebrow">Как работает ЭЙО</p>
+          <h2 id="male-how-title">От фото к готовому решению</h2>
+          <p>Четыре этапа связывают твою задачу, проверяемые наблюдения и готовые сочетания</p>
+        </div>
+        <ol class="service-path" aria-label="Четыре этапа работы ЭЙО для мужчины">
+          <li><strong>1. Фото</strong><span>Проверяем, подходят ли кадры</span></li>
+          <li><strong>2. Диагностика и цель</strong><span>Разбираем кадры под выбранный повод и впечатление</span></li>
+          <li><strong>3. А → Б</strong><span>Сравниваешь исходник и варианты образа</span></li>
+          <li><strong>4. Готовый результат</strong><span>Образы, объяснения, критерии и план</span></li>
+        </ol>
       </div>
     </section>
 
     <section class="male-section soft" id="male-jobs" aria-labelledby="male-job-title">
       <div class="container">
         <div class="male-section-head">
-          <p class="eyebrow">Job story</p>
-          <h2 id="male-job-title">Сначала повод и границы, потом вещи</h2>
-          <p>Ценность не в обещании идеального гардероба, а в более ясном выборе перед следующей примеркой</p>
+          <p class="eyebrow">Задача</p>
+          <h2 id="male-job-title">Один повод → одно решение</h2>
+          <p>Каждый разбор начинается с одного события и желаемого впечатления</p>
         </div>
         <blockquote class="male-job-story">
-          <p>Когда на неделе у меня прогулка, вечеринка и свидание, я хочу за один заход получить образы под все три повода, чтобы не собираться заново каждый вечер и не покупать наугад</p>
-          <footer>Желаемое впечатление, комфорт, dress code и бюджет задаёшь ты</footer>
+          <p>Когда у меня есть конкретный повод, я хочу понять, какой образ собирать и что действительно стоит примерить, чтобы не покупать вещи наугад</p>
+          <footer>Желаемое впечатление, комфорт, дресс-код и бюджет задаёшь ты</footer>
         </blockquote>
-        <div class="male-value-grid" role="group" aria-label="Практическая ценность">
-          <article class="male-value-card">
-            <strong>Сначала направление, потом вещи</strong>
-            <p>Сначала сравниваются направления и сочетания, затем проверяются конкретные вещи</p>
-          </article>
-          <article class="male-value-card">
-            <strong>У каждой вещи есть роль</strong>
-            <p>Каждая новая вещь связана с поводом, выбранным впечатлением и уже существующим гардеробом</p>
-          </article>
-          <article class="male-value-card">
-            <strong>Одно понятное решение</strong>
-            <p>Вместо набора референсов остаётся выбранное направление, образы и порядок действий</p>
-          </article>
-        </div>
       </div>
     </section>
 
@@ -4832,7 +5411,7 @@
         <div class="male-section-head">
           <p class="eyebrow">Шесть поводов</p>
           <h2 id="male-cases-title">Шесть ситуаций, под каждую свой разбор</h2>
-          <p>Один заказ относится к одной ситуации. Сценарий с несколькими поводами в одном заказе пока не реализован. Это сценарии будущей beta, а не результаты клиентов. В каждом случае впечатление задаёт сам пользователь</p>
+          <p>Для каждой ситуации меняются критерии, сочетания и план примерки. Желаемое впечатление всегда задаёшь ты</p>
         </div>
         <div class="male-occasion-grid" role="group" aria-label="Шесть мужских сценариев">
           <article class="male-occasion-card" data-male-case-id="everyday-walk" data-proof-state="unavailable">
@@ -4842,21 +5421,15 @@
             <p><strong>Результат:</strong> три повседневных направления, сочетания из своей базы и список того, что стоит примерить</p>
             <div class="male-case-label">
               <span>Сценарий, не клиентский кейс</span>
-              <span><strong>ТОЧКА А / AS IS:</strong> исходный кадр и 3 фактически привязанные наблюдения закрыты</span>
-              <span><strong>А → Б:</strong> до проверки прав и подтверждённого исходника не показываем целевые направления</span>
-              <span><strong>Легенда:</strong> А = исходная сцена с наблюдениями; Б = case-specific предложения без вывода о человеке</span>
             </div>
           </article>
           <article class="male-occasion-card" data-male-case-id="work-respect" data-proof-state="unavailable">
             <span>2 / 6</span>
             <h3>Работа и уважение</h3>
-            <p><strong>Ты задаёшь:</strong> выглядеть собранно, вызывать уважение и попадать в реальный dress code</p>
+            <p><strong>Ты задаёшь:</strong> выглядеть собранно, вызывать уважение и попадать в реальный дресс-код</p>
             <p><strong>Результат:</strong> рабочая формула образа, уровни формальности и варианты без лишней строгости</p>
             <div class="male-case-label">
               <span>Сценарий, не клиентский кейс</span>
-              <span><strong>ТОЧКА А / AS IS:</strong> исходный кадр и 3 фактически привязанные наблюдения закрыты</span>
-              <span><strong>А → Б:</strong> до проверки прав и подтверждённого исходника не показываем целевые направления</span>
-              <span><strong>Легенда:</strong> А = исходная сцена с наблюдениями; Б = case-specific предложения без вывода о человеке</span>
             </div>
           </article>
           <article class="male-occasion-card" data-male-case-id="date-self-defined" data-proof-state="unavailable">
@@ -4866,9 +5439,6 @@
             <p><strong>Результат:</strong> три способа выразить эту цель без выводов об ориентации или привлекательности по фото</p>
             <div class="male-case-label">
               <span>Сценарий, не клиентский кейс</span>
-              <span><strong>ТОЧКА А / AS IS:</strong> исходный кадр и 3 фактически привязанные наблюдения закрыты</span>
-              <span><strong>А → Б:</strong> до проверки прав и подтверждённого исходника не показываем целевые направления</span>
-              <span><strong>Легенда:</strong> А = исходная сцена с наблюдениями; Б = case-specific предложения без вывода о человеке</span>
             </div>
           </article>
           <article class="male-occasion-card" data-male-case-id="rave-festival" data-proof-state="unavailable">
@@ -4878,21 +5448,15 @@
             <p><strong>Результат:</strong> выразительные сочетания с практичными слоями, обувью и планом проверки комфорта</p>
             <div class="male-case-label">
               <span>Сценарий, не клиентский кейс</span>
-              <span><strong>ТОЧКА А / AS IS:</strong> исходный кадр и 3 фактически привязанные наблюдения закрыты</span>
-              <span><strong>А → Б:</strong> до проверки прав и подтверждённого исходника не показываем целевые направления</span>
-              <span><strong>Легенда:</strong> А = исходная сцена с наблюдениями; Б = case-specific предложения без вывода о человеке</span>
             </div>
           </article>
           <article class="male-occasion-card" data-male-case-id="smart-formal" data-proof-state="unavailable">
             <span>5 / 6</span>
             <h3>Smart или formal событие</h3>
-            <p><strong>Ты задаёшь:</strong> приглашение, dress code, роль на событии и желаемую степень формальности</p>
+            <p><strong>Ты задаёшь:</strong> приглашение, дресс-код, роль на событии и желаемую степень формальности</p>
             <p><strong>Результат:</strong> понятная комплектация образа от основной одежды до обуви и деталей</p>
             <div class="male-case-label">
               <span>Сценарий, не клиентский кейс</span>
-              <span><strong>ТОЧКА А / AS IS:</strong> исходный кадр и 3 фактически привязанные наблюдения закрыты</span>
-              <span><strong>А → Б:</strong> до проверки прав и подтверждённого исходника не показываем целевые направления</span>
-              <span><strong>Легенда:</strong> А = исходная сцена с наблюдениями; Б = case-specific предложения без вывода о человеке</span>
             </div>
           </article>
           <article class="male-occasion-card" data-male-case-id="style-refresh" data-proof-state="unavailable">
@@ -4902,9 +5466,6 @@
             <p><strong>Результат:</strong> обновление через совместимые детали и формы, без слепого копирования тренда</p>
             <div class="male-case-label">
               <span>Сценарий, не клиентский кейс</span>
-              <span><strong>ТОЧКА А / AS IS:</strong> исходный кадр и 3 фактически привязанные наблюдения закрыты</span>
-              <span><strong>А → Б:</strong> до проверки прав и подтверждённого исходника не показываем целевые направления</span>
-              <span><strong>Легенда:</strong> А = исходная сцена с наблюдениями; Б = case-specific предложения без вывода о человеке</span>
             </div>
           </article>
         </div>
@@ -4918,209 +5479,122 @@
           6. правка tests/rendered-html.test.mjs:195 – сейчас тест требует ровно ноль картинок внутри мужской панели
         -->
         <div class="male-evidence-gate" data-male-proof-contract="as-is-to-be" data-proof-state="unavailable">
-          <strong>Мужское сравнение ТОЧКА А → ТОЧКА Б пока не опубликовано</strong>
-          <p><b>ТОЧКА А / AS IS:</b> для каждого повода нужен принятый исходный кадр с проверенными правами и только привязанные к нему наблюдения</p>
-          <p><b>ТОЧКА Б / TO BE:</b> нужны отдельные направления, связанные с тем же исходником. Женские demo и изображения другого сценария вместо них не показываем</p>
-          <p><b>Следующий шаг:</b> принять источник, права, case/photo/goal/hash и постоянную подпись «Демо создано с помощью ИИ, не клиентский кейс»</p>
+          <strong>Правило для мужских примеров</strong>
+          <p>Показываем только связку одного человека и одного повода. Женские кадры или чужие фото вместо мужского примера не используем</p>
+          <p>Любая визуализация получает подпись: «Демо создано с помощью ИИ, не клиентский результат»</p>
         </div>
-      </div>
-    </section>
-
-    <section class="male-section" id="male-diagnostics" aria-labelledby="male-diagnostics-title">
-      <div class="container">
-        <div class="male-section-head">
-          <p class="eyebrow">Диагностика</p>
-          <h2 id="male-diagnostics-title">Проверяем одежду и задачу, не личность</h2>
-          <p>Наблюдения должны быть проверяемыми на тех же фото и связанными только с целью, которую назвал пользователь</p>
-        </div>
-        <div class="male-diagnostic-grid">
-          <article class="male-diagnostic-card">
-            <span>01</span>
-            <h3>Качество исходников</h3>
-            <p>Свет, ракурс, кадрирование и видимость одежды определяют, какие наблюдения допустимы</p>
-          </article>
-          <article class="male-diagnostic-card">
-            <span>02</span>
-            <h3>Повод и dress code</h3>
-            <p>Сравнение начинается с контекста, роли на событии и желаемого впечатления</p>
-          </article>
-          <article class="male-diagnostic-card">
-            <span>03</span>
-            <h3>Посадка и длина одежды</h3>
-            <p>Смотрим на наблюдаемую линию вещей, слои и свободу движения, не определяем body type</p>
-          </article>
-          <article class="male-diagnostic-card">
-            <span>04</span>
-            <h3>Цвет и контраст</h3>
-            <p>Сравниваем варианты на одном фото и учитываем возможные искажения света и камеры</p>
-          </article>
-          <article class="male-diagnostic-card">
-            <span>05</span>
-            <h3>Гардероб и бюджет</h3>
-            <p>Сначала используем существующие вещи, затем формулируем точные задания для примерки и поиска</p>
-          </article>
-          <article class="male-diagnostic-card">
-            <span>06</span>
-            <h3>Выбор пользователя</h3>
-            <p>Из трёх сопоставимых направлений дальше развивается только выбранное тобой</p>
-          </article>
-        </div>
-        <aside class="male-safety-note">
-          <strong>Граница inference</strong>
-          <p>По фото не выводим характер, ориентацию, маскулинность, привлекательность или body type. Желаемое впечатление задаёшь ты, а визуальные наблюдения не превращаются в оценку человека</p>
-        </aside>
-      </div>
-    </section>
-
-    <section class="male-section soft" id="male-problems" aria-labelledby="male-problems-title">
-      <div class="container">
-        <div class="male-section-head">
-          <p class="eyebrow">Что мешает собрать образ</p>
-          <h2 id="male-problems-title">Ломается не выбор вещи, а посадка, объём и сочетание</h2>
-          <p>Три самые частые причины, по которым купленная вещь не собирается в образ. Разбираем их на одежде, видимой на фото</p>
-        </div>
-        <div class="male-value-grid" role="group" aria-label="Три частые причины">
-          <article class="male-value-card">
-            <strong>Посадка и длина</strong>
-            <p>Линия плеча, длина рукава и низа, положение талии на брюках. Одна и та же вещь читается по-разному, когда эти точки не совпадают</p>
-          </article>
-          <article class="male-value-card">
-            <strong>Объём и оверсайз</strong>
-            <p>Свободный крой работает, когда рядом стоит вещь другого объёма. Два свободных слоя подряд смазывают силуэт, поэтому объёмы фиксируются заранее</p>
-          </article>
-          <article class="male-value-card">
-            <strong>Цвет и фактура</strong>
-            <p>Плотный трикотаж, гладкий хлопок и кожа дают разный вес одному и тому же оттенку. Сочетания проверяются вместе, а не по одной вещи</p>
-          </article>
-        </div>
-        <aside class="male-safety-note">
-          <strong>Что не носить – только про вещь</strong>
-          <p>Ограничения формулируются как «эта длина спорит с выбранной линией» или «эти два объёма подряд не работают», а не как оценка тела. Что сохранить и где граница эксперимента, задаёшь ты</p>
-        </aside>
-      </div>
-    </section>
-
-    <section class="male-section" id="male-wardrobe" aria-labelledby="male-wardrobe-title">
-      <div class="container">
-        <div class="male-section-head">
-          <p class="eyebrow">Обувь, верх и база</p>
-          <h2 id="male-wardrobe-title">Обувь и верхняя одежда видны первыми, поэтому идут в разбор первыми</h2>
-          <p>На улице и в помещении образ читается по обуви и верхнему слою раньше, чем по остальному. База собирается вокруг них</p>
-        </div>
-        <div class="male-guide-grid" role="group" aria-label="Четыре части гардероба">
-          <article class="male-guide-card">
-            <span>1 / 4</span>
-            <h3>Обувь под повод</h3>
-            <p>Пара опорных моделей на повседневность и на событие, с уровнем формальности, сезоном и требованием к погоде</p>
-          </article>
-          <article class="male-guide-card">
-            <span>2 / 4</span>
-            <h3>Верхняя одежда и слои</h3>
-            <p>Длина, объём и материал верхнего слоя под погоду и под то, что надето под ним. Слои проверяются в паре, а не по отдельности</p>
-          </article>
-          <article class="male-guide-card">
-            <span>3 / 4</span>
-            <h3>База гардероба</h3>
-            <p>Взаимозаменяемые вещи, из которых собираются шесть комплектов. Сначала используется то, что уже есть</p>
-          </article>
-          <article class="male-guide-card">
-            <span>4 / 4</span>
-            <h3>Часы, очки и сумка</h3>
-            <p>Аксессуары входят в разбор, когда у них есть роль в образе: они закрывают повод, а не добавляются для количества</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="male-section soft" id="male-grooming" aria-labelledby="male-grooming-title">
-      <div class="container">
-        <div class="male-section-head">
-          <p class="eyebrow">Волосы, борода и уход</p>
-          <h2 id="male-grooming-title">Стрижка и борода входят в разбор, окрашивание – только по твоему запросу</h2>
-          <p>Мужской аналог женского блока про цвет волос. Работаем с формой и уходом, оттенок обсуждаем, только если ты сам поднял этот вопрос</p>
-        </div>
-        <div class="male-value-grid" role="group" aria-label="Три части блока ухода">
-          <article class="male-value-card">
-            <strong>Форма стрижки</strong>
-            <p>Три варианта длины и формы с честной оценкой времени на укладку каждый день. Текущая длина фиксируется как отправная точка</p>
-          </article>
-          <article class="male-value-card">
-            <strong>Борода и её форма</strong>
-            <p>Разбирается, если борода есть на фото или ты сам хочешь её изменить. Допустимость смены формы задаёшь ты в brief</p>
-          </article>
-          <article class="male-value-card">
-            <strong>Очки и ежедневный уход</strong>
-            <p>Оправа участвует в образе наравне с одеждой. Уход описывается как понятный набор шагов, а не как список средств</p>
-          </article>
-        </div>
-        <!--
-          TODO male grooming visuals. Сейчас блок текстовый:
-          1. нет мужских изображений вариантов длины и формы стрижки на одном лице (женский аналог – файлы *-hair-triptych.jpg)
-          2. вариантов оттенка волос нет ни в мужской, ни в женской части репозитория, триптихи показывают форму и длину, не цвет
-          3. до появления файлов с проверенными правами подставлять женские или чужие фото запрещено
-        -->
-        <aside class="male-safety-note">
-          <strong>Граница блока</strong>
-          <p>Оттенок волос не назначается по фото и не подаётся как обязательный шаг. Вопросы кожи, выпадения волос и любые медицинские рекомендации остаются у профильных специалистов</p>
-        </aside>
       </div>
     </section>
 
     <section class="male-section soft" id="male-result" aria-labelledby="male-result-title">
       <div class="container">
         <div class="male-section-head">
-          <p class="eyebrow">Состав гида</p>
-          <h2 id="male-result-title">После выбора остаётся полный личный гид</h2>
-          <p>Состав результата отделён от срока выдачи и границы поддержки</p>
+          <p class="eyebrow">Что входит в разбор</p>
+          <h2 id="male-result-title">От диагностики к готовым образам и плану примерки</h2>
+          <p>Ты получаешь три понятных результата. Дополнительные разделы открываются по твоей задаче</p>
         </div>
-        <div class="male-guide-grid" role="group" aria-label="Шесть частей мужского гида">
-          <article class="male-guide-card">
-            <span>1 / 6</span>
-            <h3>Brief под повод</h3>
-            <p>Задача, желаемое впечатление, ограничения, dress code, бюджет и то, что важно сохранить</p>
+        <div class="male-guide-grid" role="list" aria-label="Три основных результата мужского разбора">
+          <article class="male-guide-card" role="listitem">
+            <span>Диагностика</span>
+            <h3>Одежда и задача, не личность</h3>
+            <p>Свет, ракурс, посадка, длина, слои и цвет рассматриваются только в связи с поводом и целью пользователя</p>
           </article>
-          <article class="male-guide-card">
-            <span>2 / 6</span>
-            <h3>Три направления</h3>
-            <p>Сопоставимые версии с одной целью и разной степенью выразительности</p>
-          </article>
-          <article class="male-guide-card">
-            <span>3 / 6</span>
-            <h3>Диагностика одежды</h3>
-            <p>Цвет, контраст, длина, слои, линия вещей и проверяемые ограничения исходников</p>
-          </article>
-          <article class="male-guide-card">
-            <span>4 / 6</span>
-            <h3>Шесть сочетаний</h3>
-            <p>Готовые комплекты вокруг выбранного направления и реальных сценариев использования</p>
-          </article>
-          <article class="male-guide-card">
-            <span>5 / 6</span>
-            <h3>План примерки</h3>
-            <p>Что проверить в зеркале, какие варианты сравнить и по каким признакам принять решение</p>
-          </article>
-          <article class="male-guide-card">
-            <span>6 / 6</span>
-            <h3>Поисковые задания</h3>
-            <p>Цвет, форма, материал и роль вещи. Товарные ссылки только при поддержке региона и принятого источника</p>
-          </article>
-        </div>
-        <div class="male-boundary-grid" role="group" aria-label="Состав, срок и поддержка">
-          <article class="male-boundary-card">
+          <article class="male-guide-card" role="listitem">
             <span>Состав результата</span>
-            <h3>Гид, шесть сочетаний и план</h3>
-            <p>Состав фиксирован как цель мужской beta и не подменяется коротким списком советов</p>
+            <h3>Три направления × два образа</h3>
+            <p>Шесть сочетаний для выбранного случая группируются по три направления. Дальше развивается только выбранный вариант</p>
           </article>
-          <article class="male-boundary-card">
-            <span>Срок выдачи</span>
-            <h3>Только после принятого SLA</h3>
-            <p>Срок будет назван до приёма фото после проверки сценария входа. Сейчас фиксированный срок выдачи не обещаем</p>
+          <article class="male-guide-card" role="listitem">
+            <span>Формат</span>
+            <h3>Личный гид и план примерки</h3>
+            <p>Гид фиксирует задачу, принятые наблюдения, выбранное направление, шесть сочетаний, критерии проверки и задания для поиска</p>
           </article>
-          <article class="male-boundary-card">
-            <span>Граница поддержки</span>
-            <h3>Фиксируется до участия</h3>
-            <p>До запуска не обещаем неограниченные правки, новый повод, повторный полный разбор или постоянное сопровождение покупок</p>
-          </article>
+        </div>
+        <div class="male-feature-details" aria-label="Дополнительные возможности и границы">
+          <details class="faq-item learning-details">
+            <summary>Что ты научишься замечать сам</summary>
+            <ul>
+              <li><strong>Цвет:</strong> как сравнивать оттенки рядом с лицом при одинаковом свете</li>
+              <li><strong>Волосы:</strong> как длина, форма и фактура меняют композицию образа</li>
+              <li><strong>Посадка:</strong> где проверять длину, натяжение, объём и свободу движения</li>
+              <li><strong>Композиция:</strong> как слои, пропорции и акцент помогают выбранной цели</li>
+            </ul>
+            <p>Каждое доступное наблюдение связывает признаки на исходном кадре, их эффект для выбранной цели и безопасное действие для проверки</p>
+          </details>
+          <details class="faq-item">
+            <summary>Волосы, борода и аксессуары</summary>
+            <p>Добавляем форму волос, бороду, очки, часы или сумку, если ты сам выбираешь эту задачу и фотографии позволяют её разобрать</p>
+          </details>
+          <details class="faq-item">
+            <summary>Гардероб и покупки</summary>
+            <p>Сначала используем существующие вещи. Затем даём поисковые задания; товарные ссылки возможны только для поддерживаемого региона и принятого источника</p>
+          </details>
+          <details class="faq-item">
+            <summary>Как проходит разбор</summary>
+            <p>Фото и ответы удобно отправить в Telegram. Там же ты сравниваешь направления и собираешь личный гид</p>
+          </details>
+          <details class="faq-item" data-feature-state="future">
+            <summary>Регулярное сопровождение</summary>
+            <p>Один разбор решает одну задачу. Новый повод или сезон требует нового контекста и свежих фотографий</p>
+          </details>
+        </div>
+        <aside class="male-safety-note">
+          <strong>Что мы не берёмся определять по фото</strong>
+          <p>По фото не выводим характер, ориентацию, маскулинность, привлекательность или body type. Желаемое впечатление задаёшь ты, а визуальные наблюдения не превращаются в оценку человека</p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="male-section" id="male-truth-boundaries" aria-labelledby="male-truth-boundaries-title">
+      <div class="container">
+        <details class="faq-item truth-boundaries" data-truth-boundary-table data-audience-boundary="male">
+          <summary id="male-truth-boundaries-summary"><span id="male-truth-boundaries-title">Что ЭЙО не определяет по фото</span></summary>
+          <p>Слева – то, что по фотографии не определяется. Справа – что вместо этого делает разбор</p>
+          <div class="bounds-grid" role="list" aria-labelledby="male-truth-boundaries-summary">
+            <div class="bounds-row" role="listitem" data-boundary-id="skin-warmth-neutral-reference"><strong>Теплота кожи без нейтрального ориентира в кадре</strong><span>Свет на этом кадре смещён, поэтому теплоту берём из домашней проверки. Светлота и контраст читаются с фото, они ниже</span></div>
+            <div class="bounds-row" role="listitem" data-boundary-id="skin-draping-response"><strong>Реакция кожи на драпировку</strong><span>Проверь дома за две минуты: два платка у лица при дневном свете, смотри на границу подбородка</span></div>
+            <div class="bounds-row" role="listitem" data-boundary-id="face-selfie-perspective"><strong>Черты и форма лица по селфи с вытянутой руки</strong><span>Селфи с вытянутой руки растягивает нос примерно на треть. Пришли кадр с расстояния двух вытянутых рук, тогда разберём черты</span></div>
+            <div class="bounds-row" role="listitem" data-boundary-id="body-type-label"><strong>Тип фигуры как ярлык</strong><span>Ярлыков вроде груши и песочных часов не будет. Скажу, какая линия что делает с силуэтом и что из этого носить</span></div>
+            <div class="bounds-row" role="listitem" data-boundary-id="seasonal-color-type"><strong>Сезон цветотипа как результат</strong><span>Название сезона не помогает у полки. Даю конкретные оттенки и зону, где каждый работает</span></div>
+            <div class="bounds-row" role="listitem" data-boundary-id="hair-lightening-outcome"><strong>Число сеансов осветления, итоговый блонд, процент седины</strong><span>Это покажет тестовая прядь у колориста. Держи заполненную карту, с ней можно прийти к любому мастеру</span></div>
+            <div class="bounds-row" role="listitem" data-boundary-id="measurements-from-photo"><strong>Размер, вес, обхваты по фото</strong><span>Размер, рост и обхваты спрошу у тебя, по фото их не считаю</span></div>
+            <div class="bounds-row" role="listitem" data-boundary-id="fit-in-motion"><strong>Посадка в движении и ощущение ткани в руке</strong><span>Это проверяется только на теле. Вот четыре пункта, что смотреть в примерочной</span></div>
+            <div class="bounds-row" role="listitem" data-boundary-id="missing-material-properties"><strong>Плотность, микронность, подкладка, если полей нет в карточке</strong><span>Плотности в карточке нет, поэтому беру вещь как верхний слой. Как самостоятельный верх она не проверена</span></div>
+            <div class="bounds-row" role="listitem" data-boundary-id="background-socioeconomics"><strong>Город, доход, уровень жизни по фону фотографии</strong><span>Город и бюджет спрошу отдельным вопросом, по фону на фото их не угадываю</span></div>
+            <div class="bounds-row" role="listitem" data-boundary-id="haircut-hair-type"><strong>Форма стрижки под конкретный тип волос</strong><span>Форма под направление – вопрос предпочтения, а не измерения. Выбираешь ты, я показываю, что меняется</span></div>
+            <div class="bounds-row" role="listitem" data-boundary-id="conflicting-proportion-cues"><strong>Короткая нога против высокой талии и другие спорящие признаки</strong><span>Здесь признаки спорят. Даю оба решения, они противоположные, и два кадра, по которым видно, какое твоё</span></div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section class="male-section soft" id="male-objections" aria-labelledby="male-objections-title">
+      <div class="container">
+        <div class="male-section-head">
+          <p class="eyebrow">Перед разбором</p>
+          <h2 id="male-objections-title">Пять вопросов перед первым фото</h2>
+        </div>
+        <div class="faq-list" data-objection-sequence="generic-ai,human-stylist,why-now,privacy,no-photo">
+          <details class="faq-item">
+            <summary>Почему не спросить обычный ChatGPT?</summary>
+            <p>Обычный чат отвечает на один prompt. ЭЙО ведёт процесс: фиксирует цель и границы, проверяет пригодность фото, показывает сопоставимые направления на одном человеке и объясняет выбор в личном гиде</p>
+          </details>
+          <details class="faq-item">
+            <summary>Почему не пойти к живому стилисту?</summary>
+            <p>ЭЙО объясняет наблюдения, привязанные к принятому кадру и выбранной цели. Живая примерка, сопровождение в магазине и подгонка одежды требуют человека рядом</p>
+          </details>
+          <details class="faq-item">
+            <summary>Почему разбираться сейчас?</summary>
+            <p>Если есть реальный повод или повторяющийся выбор, можно начать с вещей, которые уже есть. Сначала проверяешь направление и критерии примерки, потом решаешь, что искать. Сколько покупок получится избежать, не обещаем</p>
+          </details>
+          <details class="faq-item">
+            <summary>Где проходит граница приватности?</summary>
+            <p>Персональная диагностика начинается только после согласия и утверждённого срока хранения. Фото не используются для обучения или рекламы, а визуальные примерки можно отключить</p>
+          </details>
+          <details class="faq-item">
+            <summary>Можно начать без фотографий?</summary>
+            <p>До отправки фото можно сформулировать повод, желаемое впечатление, ограничения и разобрать гардероб по твоему описанию. Без подходящих для разбора кадров ЭЙО не делает персональных наблюдений и визуальных примерок</p>
+          </details>
         </div>
       </div>
     </section>
@@ -5129,45 +5603,45 @@
       <div class="container">
         <div class="male-beta-offer">
           <div>
-            <p class="eyebrow">Статус записи</p>
-            <h2 id="male-offer-title">Мужская ветка в проработке, дата не определена</h2>
-            <p>Приём не открыт. Переход в @eyostylist_bot появится только после согласования мужского сценария входа и безопасной ссылки. До этого страница не создаёт ложного впечатления, что приём открыт</p>
+            <p class="eyebrow">Перед отправкой фото</p>
+            <h2 id="male-offer-title">Твои цели и границы задаёшь ты</h2>
+            <p>ЭЙО разбирает одежду и изображение в связи с твоей задачей. Он не оценивает человека по фотографии</p>
           </div>
-          <button class="button" type="button" data-action="male-beta-gate" data-telemetry-placement="offer">Проверить статус beta</button>
-          <div class="male-beta-status" role="status">
-            <strong>Сейчас: вход закрыт</strong>
-            <span>Кнопка подтверждает текущий статус локально. Она не открывает Telegram, не собирает контакты и не обещает дату запуска</span>
+          <div class="male-beta-status" role="note">
+            <strong>Сервис для пользователей 18+</strong>
+            <span>До отправки фотографий показываем условия обработки данных и запрашиваем отдельное согласие</span>
+            <span>Желаемое впечатление, бюджет и допустимые изменения определяешь ты</span>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="male-section" aria-labelledby="male-faq-title">
+    <section class="male-section" id="male-faq" aria-labelledby="male-faq-title">
       <div class="container">
         <div class="male-section-head">
           <p class="eyebrow">Частые вопросы</p>
-          <h2 id="male-faq-title">Что уже определено, а что остаётся закрытым</h2>
+          <h2 id="male-faq-title">Коротко о результате и границах</h2>
         </div>
         <div class="faq-list">
           <details class="faq-item">
-            <summary>Можно уже перейти в bot и отправить мужские фото?</summary>
-            <p>Нет. Мужской сценарий входа и безопасная ссылка ещё не согласованы, поэтому CTA остаётся внутри страницы</p>
+            <summary>Как начинается разбор?</summary>
+            <p>Ты выбираешь один повод, задаёшь желаемое впечатление и присылаешь пять фотографий. Затем сравниваешь три направления по два образа</p>
           </details>
           <details class="faq-item">
-            <summary>Почему здесь нет мужского before/after?</summary>
-            <p>Нет мужских материалов с подтверждёнными правами и зарегистрированным источником. Мы не используем чужие фото как замену и не выдаём демо за результат клиента</p>
+            <summary>Почему здесь нет мужского сравнения до и после?</summary>
+            <p>Чужие и несвязанные кадры не заменяют мужской пример. Демо не выдаём за результат клиента</p>
           </details>
           <details class="faq-item">
             <summary>Что ЭЙО определяет по фото?</summary>
             <p>Только проверяемые свойства одежды и изображения в связи с заданной целью. Характер, ориентация, маскулинность, привлекательность и body type по фото не определяются</p>
           </details>
           <details class="faq-item">
-            <summary>Какие цена и срок у мужской beta?</summary>
-            <p>Цена, срок выдачи и граница поддержки не публикуются до принятия условий beta. Неподтверждённый SLA не используется</p>
+            <summary>Что остаётся после разбора?</summary>
+            <p>Выбранное направление, шесть готовых сочетаний, объяснения, критерии примерки, задания для поиска и план действий</p>
           </details>
           <details class="faq-item">
-            <summary>Будут ли ссылки на конкретные товары?</summary>
-            <p>Только если регион и источник поддерживаются и приняты. Иначе гид остаётся полным разбором стиля с поисковыми заданиями без товарных ссылок</p>
+            <summary>Когда будет готов результат?</summary>
+            <p>Срок зависит от качества исходных фотографий и объёма выбранного разбора. Конкретный срок показываем до отправки фото</p>
           </details>
         </div>
       </div>
@@ -5176,8 +5650,8 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span id="footerBrand">ЭЙО – твой персональный стилист</span>
-      <span id="footerRights">Фото примеров используются по лицензии Pexels</span>
+      <span id="footerBrand">ЭЙО – персональный ИИ-стилист</span>
+      <span id="footerRights">Визуальные примеры показаны как демо, не клиентские результаты</span>
     </div>
   </footer>
   <script>window.__eyoSyncAudienceChrome?.();</script>
@@ -5189,7 +5663,7 @@
   <div class="image-lightbox" id="imageLightbox" aria-hidden="true">
     <div class="image-lightbox-dialog" role="dialog" aria-modal="true" aria-labelledby="imageLightboxCaption">
       <button class="icon-button" type="button" data-action="close-image" aria-label="Закрыть фотографию">×</button>
-      <img id="imageLightboxImage" src="" alt="">
+      <img id="imageLightboxImage" alt="">
       <p class="image-lightbox-caption" id="imageLightboxCaption"></p>
     </div>
   </div>
@@ -5198,7 +5672,10 @@
 
   <script type="module">
     import {
+      audienceFromStorageEvent,
+      audienceTelegramUrl,
       audienceUrl,
+      normalizeAudience,
       persistAudience,
       resolveAudience
     } from "./audience-state.mjs";
@@ -5272,7 +5749,7 @@
             bottom: "Прямой или пластичный, со свободой в движении",
             fitting: "Проверить плечо, талию и свободу шага"
           },
-          lead: "Мягкая осень, ясная линия талии, три варианта волос и спокойный изумруд рядом с лицом",
+          lead: "Мягкая осень, ясная линия талии, три формы волос и три направления цвета, спокойный изумруд рядом с лицом",
           credit: "Kawê Rodrigues / Pexels"
         },
         "going-out": {
@@ -5596,7 +6073,7 @@
             ["Сложнее у лица", "Неоновый лайм", "#B7F000", "Яркость перетягивает внимание с лица"],
             ["Сложнее у лица", "Холодная фуксия", "#C63E78", "Активный холодный тон усиливает цветовые перепады"]
           ],
-          hairColor: "Мягкий каштан, тёплый шоколад, карамельные пряди",
+          hairColors: ["Мягкий каштан", "Тёплый шоколад", "Карамельные пряди"],
           hairAvoid: "Иссиня-чёрный и холодный пепельный блонд",
           parting: "Смещённый, с мягким объёмом у скул",
           beauty: {
@@ -5627,7 +6104,7 @@
             ["Сложнее у лица", "Холодная маджента", "#B92372", "Спорит с тёплым подтоном"],
             ["Сложнее у лица", "Неоновый жёлтый", "#E8F000", "Забирает внимание и усиливает неровность тона"]
           ],
-          hairColor: "Медь, тёплый каштан, корица и золотистые пряди",
+          hairColors: ["Медь", "Тёплый каштан", "Корица и золотистые пряди"],
           hairAvoid: "Холодный графит и серебристый блонд",
           parting: "Естественный боковой или мягкий центральный",
           beauty: {
@@ -5658,7 +6135,7 @@
             ["Сложнее у лица", "Горчичный", "#C29A28", "Добавляет желтоватый цветовой рефлекс"],
             ["Сложнее у лица", "Неоновый зелёный", "#75F052", "Перегружает невысокий естественный контраст"]
           ],
-          hairColor: "Светлый бежевый блонд, жемчужный русый, прохладный русый с глубиной",
+          hairColors: ["Светлый бежевый блонд", "Жемчужный русый", "Прохладный русый с глубиной"],
           hairAvoid: "Медный рыжий и очень тёмный однотонный цвет",
           parting: "Мягкий центральный или лёгкое смещение",
           beauty: {
@@ -5689,7 +6166,7 @@
             ["Сложнее у лица", "Тёплый кремовый", "#F0D59B", "Добавляет желтоватый оттенок рядом с лицом"],
             ["Сложнее у лица", "Неоновый лайм", "#B7F000", "Перетягивает внимание и усиливает цветовые перепады"]
           ],
-          hairColor: "Холодный шоколад, пепельно-русый, мягкий графитовый русый",
+          hairColors: ["Холодный шоколад", "Пепельно-русый", "Мягкий графитовый русый"],
           hairAvoid: "Золотистая медь и яркий карамельный блонд",
           parting: "Прямой или слегка смещённый с чистой линией",
           beauty: {
@@ -5714,36 +6191,23 @@
         ["plan", "План и вещи"]
       ];
 
-      const initialAudience = resolveAudience(window.location.href, window.localStorage);
+      const initialAudience = resolveAudience(
+        window.location.href,
+        window.sessionStorage,
+        window.localStorage
+      );
       const state = {
         audience: initialAudience.audience,
+        audienceRevision: initialAudience.revision,
         previewCase: "own-style",
         previewMode: "clear",
         proofLookIndex: 0,
+        sourceObservationIndex: 0,
+        journeyStage: 0,
         resultTab: "color",
-        journeyStep: 0,
-        blueprintId: null,
         zoomOpen: false,
         flowOpen: false
       };
-
-      const journeyCopy = [
-        {
-          kicker: "Шаг 1",
-          title: "Сначала фиксируем задачу и границы",
-          text: "Ты присылаешь пять фото и один реальный повод. Получаешь ответ, годятся ли кадры для разбора"
-        },
-        {
-          kicker: "Шаг 2",
-          title: "Сравни три версии на себе",
-          text: "Ты сравниваешь три направления на своих фото. Получаешь одно, в котором узнаёшь себя"
-        },
-        {
-          kicker: "Шаг 3",
-          title: "Выбор превращается в полный результат",
-          text: "Ты подтверждаешь выбор. Получаешь итоговый PDF: цвета, волосы, макияж, шесть образов, план и точные поисковые задания"
-        }
-      ];
 
       const caseRail = document.getElementById("caseRail");
       const caseProgress = document.getElementById("caseProgress");
@@ -5763,7 +6227,6 @@
       const blueprintImageStage = document.getElementById("blueprintImageStage");
       const blueprintLayer = document.getElementById("blueprintLayer");
       const blueprintCard = document.getElementById("blueprintCard");
-      const blueprintList = document.getElementById("blueprintList");
       const mirror = document.getElementById("mirror");
       const mirrorBeforeImage = document.getElementById("mirrorBeforeImage");
       const mirrorImage = document.getElementById("mirrorImage");
@@ -5775,23 +6238,48 @@
       const imageLightboxCaption = document.getElementById("imageLightboxCaption");
       const toast = document.getElementById("toast");
       const journeySection = document.getElementById("how");
-      const journeyKicker = document.getElementById("journeyKicker");
-      const journeyStageTitle = document.getElementById("journeyStageTitle");
-      const journeyStageText = document.getElementById("journeyStageText");
-      const journeyProgressFill = document.getElementById("journeyProgressFill");
-      const journeyMediaCounter = document.getElementById("journeyMediaCounter");
+      const journeyProgress = journeySection.querySelector(".journey-progress");
+      const journeyStageToolbar = document.getElementById("journeyStageToolbar");
+      const journeyStageProgress = document.getElementById("journeyStageProgress");
+      const journeyStageMeter = document.getElementById("journeyStageMeter");
+      const resultSection = document.getElementById("result");
+      const resultSourceAnchor = document.getElementById("resultSourceAnchor");
       const audienceInputs = [...document.querySelectorAll('input[name="audience"]')];
       const audienceSwitcher = document.querySelector(".audience-switcher");
       const audiencePanels = [...document.querySelectorAll("[data-audience-panel]")];
       const audienceStatus = document.getElementById("audienceStatus");
+      const truthBoundarySummaries = [...document.querySelectorAll("[data-truth-boundary-table] > summary")];
       const brandLink = document.getElementById("brandLink");
       const headerOfferLink = document.getElementById("headerOfferLink");
       const skipLink = document.getElementById("skipLink");
       const footerBrand = document.getElementById("footerBrand");
       const footerRights = document.getElementById("footerRights");
       const descriptionMeta = document.querySelector('meta[name="description"]');
-      const telegramBotUrl = document.querySelector('meta[name="eyo-telegram-bot"]')?.content.trim();
+      const telegramCandidate = document.querySelector('meta[name="eyo-telegram-bot"]')?.content.trim() || "";
       const pageReleaseSha = document.querySelector('meta[name="eyo-release-sha"]')?.content.trim();
+      const entryStateToken = document.querySelector('meta[name="eyo-entry-state"]')?.content.trim() || "closed";
+      function exactTelegramRoute(value, acceptedRoute) {
+        const candidate = String(value || "").trim();
+        if (!candidate || candidate !== acceptedRoute) return "";
+        try {
+          const url = new URL(candidate);
+          const accepted = url.protocol === "https:"
+            && url.hostname === "t.me"
+            && url.pathname === "/eyostylist_bot"
+            && url.search === "?start=site"
+            && !url.hash
+            && !url.username
+            && !url.password;
+          return accepted ? candidate : "";
+        } catch {
+          return "";
+        }
+      }
+      const acceptedTelegramRoute = ["https://t.me", "eyostylist_bot?start=site"].join("/");
+      const approvedChatUrl = entryStateToken === "bot-accepted"
+        ? exactTelegramRoute(telegramCandidate, acceptedTelegramRoute)
+        : "";
+      const entryAccepted = entryStateToken === "bot-accepted" && Boolean(approvedChatUrl);
       const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
       const telemetry = createLandingTelemetry({
         locationHref: window.location.href,
@@ -5802,62 +6290,97 @@
           detail: payload
         }))
       });
-      let journeyFrame = 0;
       let caseScrollTimer = 0;
       let proofScrollTimer = 0;
-      let validatedAnnotations = new Map();
       let validatedSourceAnnotations = new Map();
       let lastZoomTrigger = null;
-      let lastJourneyTelemetryStep = null;
       let audienceSelectionTrigger = "keyboard";
 
       function interactionTrigger(event) {
         return event.detail === 0 ? "keyboard" : "pointer";
       }
 
+      function audienceKeyboardTargetIndex(key, currentIndex, count) {
+        if (!Number.isInteger(currentIndex) || currentIndex < 0 || count < 1) return -1;
+        if (key === "ArrowRight") return (currentIndex + 1) % count;
+        if (key === "ArrowLeft") return (currentIndex - 1 + count) % count;
+        if (key === "Home") return 0;
+        if (key === "End") return count - 1;
+        if (key === "Enter" || key === " ") return currentIndex;
+        return -1;
+      }
+
+      function toggleTruthBoundaryDetails(summary, key) {
+        if (!summary || (key !== "Enter" && key !== " ")) return false;
+        const details = summary.closest("[data-truth-boundary-table]");
+        if (!details || details.closest("[data-audience-panel][inert]")) return false;
+        details.open = !details.open;
+        return true;
+      }
+
       function applyAudience(nextAudience, {
         origin = "default",
-        updateUrl = false,
-        announce = false
+        historyMode = "none",
+        announce = false,
+        persistPreference = true,
+        revision = 0
       } = {}) {
-        const audience = nextAudience === "male" ? "male" : "female";
+        const audience = normalizeAudience(nextAudience) || "female";
         const changed = state.audience !== audience;
         state.audience = audience;
         document.documentElement.dataset.audience = audience;
 
         audienceInputs.forEach((input) => {
           input.checked = input.value === audience;
+          input.tabIndex = input.value === audience ? 0 : -1;
         });
         audiencePanels.forEach((panel) => {
           const active = panel.dataset.audiencePanel === audience;
           panel.setAttribute("aria-hidden", String(!active));
           panel.toggleAttribute("inert", !active);
           panel.toggleAttribute("hidden", !active);
+          if (!active) {
+            panel.querySelectorAll("[data-truth-boundary-table]").forEach((details) => {
+              details.open = false;
+            });
+          }
         });
 
         const male = audience === "male";
         brandLink.href = male ? "#male-top" : "#top";
         headerOfferLink.href = male ? "#male-offer" : "#offer";
         skipLink.href = male ? "#male-result" : "#result";
-        skipLink.textContent = male ? "К составу мужского гида" : "К примеру разбора";
-        footerBrand.textContent = "ЭЙО – персональный стилист";
-        footerRights.textContent = male
-          ? "Мужские изображения и клиентские результаты пока не опубликованы"
-          : "Фото примеров используются по лицензии Pexels";
-        document.title = male
-          ? "ЭЙО – мужская версия готовится"
-          : "ЭЙО – персональный разбор стиля в Telegram";
+        skipLink.textContent = male ? "К составу мужского разбора" : "К примеру разбора";
+        footerBrand.textContent = "ЭЙО – персональный ИИ-стилист";
+        footerRights.textContent = "Визуальные примеры показаны как демо, не клиентские результаты";
+        document.title = "ЭЙО – персональный ИИ-стилист";
         descriptionMeta.content = male
-          ? "Мужская версия ЭЙО: шесть задач, изображения закрыты до проверки прав, запись в beta пока не открыта"
-          : "Бесплатный закрытый пилот 18+ по приглашению: три направления на твоих фото, выбор и полный разбор в Telegram";
+          ? "Персональный разбор мужского стиля: повод, три направления, готовые образы и план примерки"
+          : "Персональная диагностика по фото, готовые образы, разбор гардероба и понятные критерии для покупок";
 
-        persistAudience(window.localStorage, audience);
-        if (updateUrl) {
-          window.history.replaceState(
-            window.history.state,
-            "",
-            audienceUrl(window.location.href, audience)
+        if (persistPreference) {
+          const nextRevision = Math.max(
+            state.audienceRevision + 1,
+            Number.isSafeInteger(revision) ? revision : 0,
+            Date.now()
           );
+          const persisted = persistAudience(
+            window.sessionStorage,
+            window.localStorage,
+            audience,
+            { revision: nextRevision }
+          );
+          state.audienceRevision = persisted.preference?.revision || nextRevision;
+        } else if (Number.isSafeInteger(revision) && revision > state.audienceRevision) {
+          state.audienceRevision = revision;
+        }
+        if (historyMode === "replace" || historyMode === "push") {
+          const nextUrl = audienceUrl(window.location.href, audience);
+          const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+          if (nextUrl !== currentUrl) {
+            const method = historyMode === "push" ? "pushState" : "replaceState";
+            window.history[method](window.history.state, "", nextUrl);
+          }
         }
 
         if (male && (state.flowOpen || state.zoomOpen)) {
@@ -5873,39 +6396,20 @@
 
         if (announce) {
           audienceStatus.textContent = male
-            ? "Выбрана мужская версия. Приём в beta пока не открыт"
-            : "Выбрана женская версия. Бесплатный пилот доступен по приглашению";
+            ? "Выбрана мужская версия"
+            : "Выбрана женская версия";
         }
 
         if (changed && (origin === "pointer" || origin === "keyboard")) {
           window.scrollTo({ top: 0, behavior: "auto" });
-          if (male) {
-            showToast("Мужская ветка в проработке. Ниже – ситуации, состав гида и статус приёма");
-          }
         }
 
-        telemetry.track("audience_selection", { audience, origin });
-        if (changed && audience === "female") {
-          lastJourneyTelemetryStep = null;
-          selectJourneyStep(state.journeyStep, "scroll");
-          renderProofSequence();
-        }
-      }
-
-      function selectJourneyStep(nextStep, trigger) {
-        const previousStep = state.journeyStep;
-        if (state.audience === "female" && nextStep !== previousStep) {
-          telemetry.track("journey_stage_change", {
-            from_stage: previousStep + 1,
-            to_stage: nextStep + 1,
-            trigger
-          });
-        }
-        state.journeyStep = nextStep;
-        if (state.audience === "female" && lastJourneyTelemetryStep !== nextStep) {
-          telemetry.track("journey_stage_exposure", { stage: nextStep + 1 });
-          lastJourneyTelemetryStep = nextStep;
-        }
+        applyEntryState();
+        const telemetryOrigin = ["pointer", "keyboard", "query", "default"].includes(origin)
+          ? origin
+          : "stored";
+        telemetry.track("audience_selection", { audience, origin: telemetryOrigin });
+        if (changed && audience === "female") renderProofSequence();
       }
 
       function activeCase() {
@@ -5914,17 +6418,6 @@
 
       function activeCaseIndex() {
         return Math.max(0, caseNarrativeOrder.findIndex(({ caseId }) => caseId === state.previewCase));
-      }
-
-      function diagnosticBindings() {
-        return Object.fromEntries(caseNarrativeOrder.map((story) => [
-          story.caseId,
-          {
-            photoId: cases[story.caseId].looks.clear,
-            goalId: `demo-goal:${story.caseId}`,
-            goalText: story.progress
-          }
-        ]));
       }
 
       function sourceDiagnosticBindings() {
@@ -5955,6 +6448,45 @@
       });
     }
 
+    function sourceObservationDetailMarkup(annotation, index, count) {
+      const categoryLabels = {
+        color_contrast: "Цвет и контраст",
+        fit_scale: "Посадка",
+        proportion_composition: "Пропорции",
+        hair: "Волосы",
+        styling: "Стилизация",
+      };
+      return `
+        <div class="source-observation-toolbar" role="group" aria-label="Переключить наблюдение на исходном фото">
+          <button type="button" data-action="source-observation-prev" aria-controls="proofSourceEvidence" aria-label="Предыдущее наблюдение">←</button>
+          <strong id="sourceObservationCounter">${index + 1} / ${count}</strong>
+          <button type="button" data-action="source-observation-next" aria-controls="proofSourceEvidence" aria-label="Следующее наблюдение">→</button>
+        </div>
+        <dl class="source-observation-detail" id="sourceObservationDetail" aria-labelledby="sourceObservationCounter">
+          <div>
+            <dt>Категория</dt>
+            <dd><strong>${categoryLabels[annotation.category] || annotation.category}</strong><code>${annotation.category}</code></dd>
+          </div>
+          <div>
+            <dt>Наблюдение</dt>
+            <dd><ul class="proof-source-observations">${annotation.observed_evidence.map((line) => `<li>${line}</li>`).join("")}</ul></dd>
+          </div>
+          <div>
+            <dt>Связь с целью</dt>
+            <dd><code>${annotation.effect}</code></dd>
+          </div>
+          <div>
+            <dt>Что проверить</dt>
+            <dd>${annotation.safe_action}</dd>
+          </div>
+          <div>
+            <dt>Почему</dt>
+            <dd>${annotation.explanation}</dd>
+          </div>
+        </dl>
+      `;
+    }
+
     function renderProofSequence() {
       if (state.audience !== "female") {
         if (caseProof) caseProof.hidden = true;
@@ -5966,6 +6498,7 @@
       const item = activeCase();
       const model = activeProofModel();
       const isReady = model.state === "ready";
+      const hasBoundSource = model.sourceState === "ready" && model.source === item.source;
       const hasTargets = isReady && Array.isArray(model.targets) && model.targets.length === 6;
       const selectedTargetIndex = normalizeProofLookIndex(
         state.proofLookIndex,
@@ -5976,17 +6509,38 @@
 
       if (proofLookRail) proofLookRail.dataset.caseId = model.caseId;
       proofSourceImage.dataset.caseId = model.caseId;
-      proofSourceImage.src = isReady ? model.source : item.source;
-      proofSourceImage.alt = `${item.name}: точка А, исходный кадр`;
+      proofSourceImage.hidden = !hasBoundSource;
+      if (hasBoundSource) {
+        proofSourceImage.src = model.source;
+        proofSourceImage.alt = `${item.name}: точка А, неизменённый исходный кадр`;
+      } else {
+        proofSourceImage.removeAttribute("src");
+        proofSourceImage.alt = "";
+      }
 
       proofSourceLayer.hidden = true;
       proofSourceLayer.replaceChildren();
       proofSourceLayer.dataset.caseId = model.caseId;
-      proofSourceLayer.dataset.photoId = model.source;
+      proofSourceLayer.dataset.diagnosticBindingState = "missing";
+      if (hasBoundSource) {
+        proofSourceLayer.dataset.photoId = model.source;
+      } else {
+        proofSourceLayer.removeAttribute("data-photo-id");
+      }
 
-      const sourceObservations = isReady ? model.sourceAnnotations : [];
+      const sourceObservations = hasBoundSource && model.annotationState === "ready"
+        ? model.sourceAnnotations.filter((annotation) => (
+            annotation.case_id === model.caseId
+            && annotation.photo_id === model.source
+            && annotation.goal_id === `demo-goal:${model.caseId}`
+          ))
+        : [];
+      state.sourceObservationIndex = sourceObservations.length
+        ? Math.min(state.sourceObservationIndex, sourceObservations.length - 1)
+        : 0;
       if (sourceObservations.length) {
         proofSourceLayer.hidden = false;
+        proofSourceLayer.dataset.diagnosticBindingState = "ready";
         proofSourceLayer.innerHTML = sourceObservations
           .map((annotation, index) => {
             const labels = {
@@ -5998,11 +6552,13 @@
             };
             return `
                 <button
-                  class="proof-source-marker"
                   type="button"
-                  aria-label="${labels[annotation.category] || annotation.category}: ${annotation.effect}"
-                  data-action="blueprint"
-                  data-value="${annotation.annotation_id}"
+                  class="proof-source-marker"
+                  data-action="source-observation"
+                  data-observation-index="${index}"
+                  aria-controls="proofSourceEvidence"
+                  aria-pressed="${state.sourceObservationIndex === index}"
+                  aria-label="Наблюдение ${index + 1} из ${sourceObservations.length}: ${labels[annotation.category] || annotation.category}. ${annotation.observed_evidence[0]}"
                   style="left:${annotation.anchor.x * 100}%;top:${annotation.anchor.y * 100}%"
                 >${index + 1}</button>
             `;
@@ -6010,10 +6566,16 @@
       }
 
       const evidenceLabel = sourceObservations.length
-        ? `<strong>Наблюдения на исходнике</strong><ul class="proof-source-observations">${sourceObservations.map((annotation) => `<li>${annotation.explanation}</li>`).join("")}</ul>`
-        : `<strong>Наблюдения на исходнике не подтверждены</strong><span>Точка А описана только как исходный кадр для этого случая. Это не «готовый результат».</span>`;
-      proofSourceCaption.textContent = `${item.name}: ${model.state === "ready" ? "исходный кадр принят" : "точка А закрыта"}`;
-      proofSourceEvidence.dataset.state = sourceObservations.length ? "ready" : "unavailable";
+        ? sourceObservationDetailMarkup(
+            sourceObservations[state.sourceObservationIndex],
+            state.sourceObservationIndex,
+            sourceObservations.length,
+          )
+        : `<strong>Исходное демо-фото без пометок</strong><span>Для этого кадра нет принятой привязки диагностических наблюдений</span>`;
+      proofSourceCaption.textContent = hasBoundSource
+        ? `${item.name}: точный неизменённый исходный кадр`
+        : `${item.name}: исходный кадр скрыт, точная привязка не подтверждена`;
+      proofSourceEvidence.dataset.state = sourceObservations.length ? "ready" : "missing-binding";
       proofSourceEvidence.innerHTML = evidenceLabel;
 
       if (proofLookCounter) {
@@ -6037,7 +6599,6 @@
                 type="button"
                 data-action="proof-target"
                 data-proof-target-index="${index}"
-                aria-label="${target.title}"
                 aria-current="${state.proofLookIndex === index}"
               >
                 <img src="${target.image}" alt="${target.title}" loading="lazy" decoding="async">
@@ -6051,15 +6612,19 @@
             .join("")
         : `
           <article class="proof-target-empty">
-            <strong>ТОЧКА Б / TO BE закрыта</strong>
-            <span>Нужны права на исходник и привязанные к нему наблюдения</span>
+            <strong>ТОЧКА Б / TO BE</strong>
+            <span>Показываем только направление, связанное с исходным фото и подтверждёнными правами</span>
           </article>`;
 
+      // Скрипт затирал статическую маркировку демо и оставлял техническую
+      // строку, то есть в этом блоке дисклеймера фактически не было
       proofDisclosure.textContent = hasTargets
-        ? "Точка А остаётся исходным фото, Точка Б - 6 case-специфичных направлений на основе той же сцены"
-        : "Точка А/Точка Б закрыты до проверки прав и правовых утверждений по этой истории";
+        ? `Точка А: исходное демо-фото. Точка Б: демонстрационный пример, создан с помощью ИИ, ${model.targets.length} направлений на той же сцене. Это не клиентский кейс и не обещание идентичного результата`
+        : hasBoundSource
+          ? "Точка А: исходное демо-фото. Точку Б показываем только после подтверждения связи с этим кадром"
+          : "Для точек А и Б нужны точная связь источника и подтверждённые права";
 
-      if (hasTargets && sourceObservations.length === 3 && proofChangeLegend) {
+      if (hasTargets && proofChangeLegend) {
         proofChangeLegend.innerHTML = `
           <strong>${model.targets[state.proofLookIndex].title}</strong>
           <span>Изменилось: ${model.targets[state.proofLookIndex].changed}</span>
@@ -6071,7 +6636,7 @@
       if (proofStatus) {
         proofStatus.textContent = hasTargets
           ? `Выбрана история «${item.name}», направление ${state.proofLookIndex + 1} из ${model.targets.length}`
-          : `История «${item.name}» закрыта до проверки прав на источник и подтверждённых диагностических наблюдений.`;
+          : `Для истории «${item.name}» показываем только исходный кадр`;
       }
 
       if (!hasTargets) {
@@ -6101,6 +6666,22 @@
       });
     }
 
+    function selectSourceObservation(index, focusMarker = true) {
+      const markers = [...proofSourceLayer.querySelectorAll("[data-action='source-observation']")];
+      if (!markers.length || !Number.isInteger(index)) return;
+      state.sourceObservationIndex = (index + markers.length) % markers.length;
+      renderProofSequence();
+      if (focusMarker) {
+        proofSourceLayer
+          .querySelector(`[data-observation-index="${state.sourceObservationIndex}"]`)
+          ?.focus({ preventScroll: true });
+      }
+    }
+
+    function moveSourceObservation(offset) {
+      selectSourceObservation(state.sourceObservationIndex + offset);
+    }
+
       function updateCaseNavigation() {
         const index = activeCaseIndex();
         const previous = document.querySelector('[data-action="case-prev"]');
@@ -6115,7 +6696,7 @@
         if (state.previewCase === caseId && trigger === "scroll") return;
         state.previewCase = caseId;
         state.proofLookIndex = 0;
-        state.blueprintId = null;
+        state.sourceObservationIndex = 0;
         telemetry.track("case_selection", { case_id: caseId, trigger });
         renderDossier(false);
         renderMirror();
@@ -6176,6 +6757,13 @@
             overlayOpen || panel.dataset.audiencePanel !== state.audience
           );
         });
+        // Без этого Tab из открытой модалки уходил в липкий хедер и футер,
+        // которые лежат под затемнением
+        [...document.body.children].forEach((node) => {
+          if (node === flowBackdrop || node === imageLightbox) return;
+          if (node.dataset?.audiencePanel || node.tagName === "SCRIPT") return;
+          node.toggleAttribute("inert", overlayOpen);
+        });
       }
 
       function renderImageZoom() {
@@ -6184,7 +6772,7 @@
         document.body.style.overflow = state.flowOpen || state.zoomOpen ? "hidden" : "";
         syncOverlayInert();
         if (!state.zoomOpen) {
-          imageLightboxImage.src = "";
+          imageLightboxImage.removeAttribute("src");
           imageLightboxImage.alt = "";
           imageLightboxCaption.textContent = "";
           lastZoomTrigger?.focus({ preventScroll: true });
@@ -6202,68 +6790,86 @@
         renderImageZoom();
       }
 
-      function renderJourney(mediaStep = 0) {
-        const copy = journeyCopy[state.journeyStep] || journeyCopy[0];
-        const stackedJourney = window.matchMedia("(max-width: 699px)").matches;
-        journeyKicker.textContent = copy.kicker;
-        journeyStageTitle.textContent = copy.title;
-        journeyStageText.textContent = copy.text;
-        journeySection.querySelectorAll("[data-action='journey-step']").forEach((button) => {
-          const selected = Number(button.dataset.value) === state.journeyStep;
-          button.setAttribute("aria-selected", String(selected));
-          button.tabIndex = selected ? 0 : -1;
-        });
-        journeySection.querySelectorAll(".journey-panel").forEach((panel, index) => {
-          const active = index === state.journeyStep;
-          panel.classList.toggle("is-active", active);
-          panel.setAttribute("aria-hidden", String(!stackedJourney && !active));
-        });
-        const activeMedia = state.journeyStep === 0
-          ? journeySection.querySelectorAll("#journey-panel-0 .journey-photo")
-          : state.journeyStep === 1
-            ? journeySection.querySelectorAll("#journey-panel-1 .journey-direction")
-            : [];
-        activeMedia.forEach((item, index) => {
-          item.classList.toggle("is-current", stackedJourney || index === mediaStep);
-        });
-        journeyMediaCounter.hidden = stackedJourney || activeMedia.length < 2;
-        if (!journeyMediaCounter.hidden) {
-          journeyMediaCounter.textContent = `${Math.min(mediaStep + 1, activeMedia.length)} / ${activeMedia.length}`;
+      function placeProofFirstFlow() {
+        if (!resultSection || !resultSourceAnchor || !journeySection) return;
+        if (window.matchMedia("(max-width: 699px)").matches) {
+          journeySection.before(resultSection);
+        } else {
+          resultSourceAnchor.after(resultSection);
         }
       }
 
-      function syncJourneyToScroll() {
-        if (!journeySection || state.audience !== "female") return;
-        const stackedJourney = window.matchMedia("(max-width: 699px)").matches;
-        if (stackedJourney) {
-          // ponytail: nearest-panel scan over 3 panels, swap for IntersectionObserver if it ever grows
-          const panels = [...journeySection.querySelectorAll(".journey-panel")];
-          if (!panels.length) return;
-          let nearestStep = 0;
-          let nearestDistance = Infinity;
-          panels.forEach((panel, index) => {
-            const distance = Math.abs(panel.getBoundingClientRect().top - 114);
-            if (distance < nearestDistance) {
-              nearestDistance = distance;
-              nearestStep = index;
-            }
-          });
-          journeyProgressFill.style.transform = `scaleX(${(nearestStep + 1) / panels.length})`;
-          selectJourneyStep(nearestStep, "scroll");
-          renderJourney();
-          return;
-        }
-        const rect = journeySection.getBoundingClientRect();
-        const travel = Math.max(1, journeySection.offsetHeight - window.innerHeight);
-        const passed = Math.min(Math.max(-rect.top, 0), travel);
-        const progress = Math.min(Math.max(passed / travel, 0), 1);
-        journeyProgressFill.style.transform = `scaleX(${progress})`;
-        const nextStep = Math.min(2, Math.floor((passed / travel) * 3));
-        const localProgress = Math.min((progress * 3) - nextStep, 0.999);
-        const mediaCount = nextStep === 0 ? 5 : nextStep === 1 ? 3 : 1;
-        const mediaStep = Math.floor(localProgress * mediaCount);
-        selectJourneyStep(nextStep, "scroll");
-        renderJourney(mediaStep);
+      function renderJourney() {
+        const panels = [...journeySection.querySelectorAll(".journey-panel")];
+        const mobile = window.matchMedia("(max-width: 699px)").matches;
+        const sequential = !mobile || prefersReducedMotion.matches;
+        state.journeyStage = Math.min(panels.length - 1, Math.max(0, state.journeyStage));
+
+        panels.forEach((panel, index) => {
+          const visible = sequential || index === state.journeyStage;
+          panel.hidden = !visible;
+          panel.classList.toggle("is-active", visible);
+          panel.setAttribute("aria-hidden", String(!visible));
+          if (!sequential && visible) {
+            panel.setAttribute("aria-current", "step");
+          } else {
+            panel.removeAttribute("aria-current");
+          }
+        });
+        journeySection.querySelectorAll("#journey-panel-0 .journey-photo").forEach((item, index) => {
+          item.classList.toggle("is-current", index === 0);
+        });
+        journeySection.querySelectorAll("#journey-panel-1 .journey-direction").forEach((item, index) => {
+          item.classList.toggle("is-current", index === 0);
+        });
+
+        journeyProgress.hidden = mobile && !sequential;
+        journeyStageToolbar.hidden = sequential;
+        journeyStageProgress.textContent = `${state.journeyStage + 1} / ${panels.length}`;
+        journeyStageMeter.value = state.journeyStage + 1;
+        journeyStageMeter.max = panels.length;
+        journeyStageMeter.textContent = `${state.journeyStage + 1} / ${panels.length}`;
+        journeyStageMeter.setAttribute(
+          "aria-label",
+          `Прогресс: шаг ${state.journeyStage + 1} из ${panels.length}`
+        );
+        const previous = journeyStageToolbar.querySelector('[data-action="journey-prev"]');
+        const next = journeyStageToolbar.querySelector('[data-action="journey-next"]');
+        previous.disabled = state.journeyStage === 0;
+        next.disabled = state.journeyStage === panels.length - 1;
+      }
+
+      function journeyFocusAction(offset, stage, panelCount) {
+        if (offset > 0 && stage === panelCount - 1) return "journey-prev";
+        if (offset < 0 && stage === 0) return "journey-next";
+        return offset > 0 ? "journey-next" : "journey-prev";
+      }
+
+      function focusJourneyControl(offset) {
+        if (journeyStageToolbar.hidden) return null;
+        const controls = [...journeyStageToolbar.querySelectorAll("button")];
+        const preferred = journeyStageToolbar.querySelector(
+          `[data-action="${journeyFocusAction(
+            offset,
+            state.journeyStage,
+            journeySection.querySelectorAll(".journey-panel").length
+          )}"]`
+        );
+        const target = [preferred, ...controls].find(
+          (control) => control && !control.disabled && !control.closest("[hidden]")
+        );
+        target?.focus({ preventScroll: true });
+        return target;
+      }
+
+      function moveJourney(offset, { focusControl = false } = {}) {
+        const panelCount = journeySection.querySelectorAll(".journey-panel").length;
+        const nextStage = Math.min(panelCount - 1, Math.max(0, state.journeyStage + offset));
+        if (nextStage === state.journeyStage) return false;
+        state.journeyStage = nextStage;
+        renderJourney();
+        if (focusControl) focusJourneyControl(offset);
+        return true;
       }
 
       function renderMirror() {
@@ -6296,13 +6902,12 @@
             data-action="preview-case"
             data-value="${item.id}"
             aria-pressed="${state.previewCase === item.id}"
-            aria-label="${index + 1} из 6. ${item.name}"
           >
             <span>
               <strong>${index + 1} / 6. ${item.name}</strong>
-              <small><b>ТОЧКА А / AS IS</b>${story.situation}</small>
+              <small><b>ТОЧКА А / КАК СЕЙЧАС</b>${story.situation}</small>
               <small><b>Желаемый прогресс</b>${story.progress}</small>
-              <small><b>ТОЧКА Б / TO BE</b>${story.result}</small>
+              <small><b>ТОЧКА Б / КАК БУДЕТ</b>${story.result}</small>
             </span>
             <span class="case-pair">
               <img src="${item.source}" alt="${item.name}: точка А, исходный кадр" loading="lazy" decoding="async">
@@ -6318,82 +6923,44 @@
         const item = activeCase();
         blueprintLayer.replaceChildren();
         blueprintLayer.hidden = true;
+        blueprintLayer.dataset.markerPolicy = "none-on-to-be";
         const expectedCaseId = item.id;
-        const showBoundAnnotations = () => {
+        const showTargetExplanation = () => {
           if (state.previewCase !== expectedCaseId || !dossierCoverImage.naturalWidth) return;
           blueprintImageStage.style.aspectRatio =
             `${dossierCoverImage.naturalWidth} / ${dossierCoverImage.naturalHeight}`;
           renderBlueprint();
         };
-        dossierCoverImage.addEventListener("load", showBoundAnnotations, { once: true });
+        dossierCoverImage.addEventListener("load", showTargetExplanation, { once: true });
         dossierCoverImage.src = item.looks.clear;
         dossierCoverImage.alt = `${item.name}: собранный образ в полный рост`;
+        dossierCoverImage.dataset.proofStage = "to-be";
         document.getElementById("dossierCoverTitle").textContent = item.name;
         document.getElementById("dossierCoverSubtitle").textContent = item.short;
         document.getElementById("dossierLead").textContent = item.lead;
-        if (dossierCoverImage.complete) queueMicrotask(showBoundAnnotations);
+        if (dossierCoverImage.complete) queueMicrotask(showTargetExplanation);
       }
 
       function renderBlueprint() {
-        const annotations = validatedAnnotations.get(state.previewCase);
-        if (!annotations) {
-          blueprintLayer.replaceChildren();
-          blueprintCard.replaceChildren();
-          blueprintList.replaceChildren();
-          blueprintLayer.removeAttribute("data-case-id");
-          blueprintLayer.removeAttribute("data-photo-id");
-          blueprintLayer.hidden = true;
-          blueprintCard.hidden = true;
-          blueprintList.hidden = true;
-          return;
-        }
-        const active = annotations.find(({ annotation_id }) => annotation_id === state.blueprintId) || annotations[0];
-        const categoryLabels = {
-          color_contrast: "Цвет и контраст",
-          fit_scale: "Посадка и масштаб",
-          proportion_composition: "Пропорции композиции",
-          hair: "Волосы и styling",
-          styling: "Styling"
-        };
-        const effectLabels = {
-          supports_goal: "поддерживает задачу",
-          limits_goal: "мешает желаемому эффекту",
-          neutral: "нейтрально"
-        };
-        blueprintLayer.hidden = false;
-        blueprintCard.hidden = false;
-        blueprintList.hidden = false;
-        blueprintLayer.dataset.caseId = active.case_id;
-        blueprintLayer.dataset.photoId = active.photo_id;
-        blueprintLayer.dataset.photoSha256 = active.photo_sha256;
-        blueprintLayer.innerHTML = annotations.map((annotation, index) => `
-          <button
-            class="blueprint-marker"
-            type="button"
-            data-action="blueprint"
-            data-value="${annotation.annotation_id}"
-            data-x="${annotation.anchor.x}"
-            data-y="${annotation.anchor.y}"
-            aria-label="${categoryLabels[annotation.category]}: ${effectLabels[annotation.effect]}"
-            aria-pressed="${annotation.annotation_id === active.annotation_id}"
-            style="left:${annotation.anchor.x * 100}%;top:${annotation.anchor.y * 100}%"
-          >${index + 1}</button>
-        `).join("");
+        const item = activeCase();
+        const model = activeProofModel();
+        const target = model.state === "ready"
+          ? model.targets.find(({ image }) => image === item.looks.clear)
+          : null;
+        blueprintLayer.replaceChildren();
+        blueprintLayer.hidden = true;
+        blueprintLayer.dataset.markerPolicy = "none-on-to-be";
+        blueprintLayer.removeAttribute("data-case-id");
+        blueprintLayer.removeAttribute("data-photo-id");
+        blueprintLayer.removeAttribute("data-photo-sha256");
+        blueprintCard.replaceChildren();
+        blueprintCard.hidden = !target;
+        if (!target) return;
         blueprintCard.innerHTML = `
-          <strong>${categoryLabels[active.category]}: ${effectLabels[active.effect]}</strong>
-          <span>Demo evidence: ${active.observed_evidence.join("; ")}</span>
-          <span>${active.explanation}</span>
-          <span><b>Безопасное действие:</b> ${active.safe_action}</span>
-          <span>Уверенность ${active.confidence}% / Возможные искажения: ${active.confounders.join("; ")}</span>
+          <strong>Почему это направление работает для задачи</strong>
+          <span>${target.changed}</span>
+          <span>Это объяснение точки Б. Диагностические маркеры возможны только на точно привязанном исходном кадре точки А</span>
         `;
-        blueprintList.innerHTML = annotations.map((annotation, index) => `
-          <button
-            type="button"
-            data-action="blueprint"
-            data-value="${annotation.annotation_id}"
-            aria-pressed="${annotation.annotation_id === active.annotation_id}"
-          ><strong>${index + 1}. ${categoryLabels[annotation.category]}: ${effectLabels[annotation.effect]}</strong><br>Demo evidence: ${annotation.observed_evidence.join("; ")}<br>${annotation.explanation}<br><b>Действие:</b> ${annotation.safe_action}<br>Уверенность ${annotation.confidence}% / Возможные искажения: ${annotation.confounders.join("; ")}</button>
-        `).join("");
       }
 
       function renderTabs() {
@@ -6447,7 +7014,9 @@
           <div class="panel-head">
             <p class="eyebrow">Цветовое обучение</p>
             <h3>Сравним цвета прямо на тебе</h3>
-            <p>Один кадр, один свет и шесть оттенков верха. Лицо, кожа, волосы, фигура и поза остаются прежними</p>
+            <p>${hasRealDrapes
+              ? `Один кадр, один свет и ${drapes.length} оттенков верха. Лицо, кожа, волосы, фигура и поза остаются прежними`
+              : "Оттенки сравниваются между собой и с твоей палитрой. Кадров с примеркой цвета для этой истории нет, поэтому их и не показываем"}</p>
           </div>
           <div class="axis-grid">
             <div class="axis"><span>Подтон</span><strong>${item.undertone}</strong></div>
@@ -6456,7 +7025,7 @@
             <div class="axis"><span>Контраст</span><strong>${item.contrast}</strong></div>
           </div>
           <div class="season-line">
-            <strong>${item.season}, уверенность ${item.confidence}</strong>
+            <strong>${item.season}</strong>
             <span>Соседний сезон: ${item.neighbor}. Домашний тест у окна уточнит оттенки белого, зелёного и розового</span>
           </div>
           ${hasRealDrapes ? `
@@ -6500,10 +7069,19 @@
               ${item.hairNames.map((name, index) => `
                 <div class="insight"><span>Вариант ${index + 1}</span><strong>${name}</strong></div>
               `).join("")}
-              <div class="insight"><span>Цвет волос</span><strong>${guide.hairColor}</strong></div>
-              <div class="insight"><span>Сложнее</span><strong>${guide.hairAvoid}</strong></div>
               <div class="insight"><span>Пробор</span><strong>${guide.parting}</strong></div>
             </div>
+          </div>
+          <div class="panel-head panel-head-inner">
+            <h3>Три направления цвета</h3>
+            <p>Цвет – отдельный разбор, а не подпись под формой. Направления показываются словами: снимков окрашивания на этой внешности у нас нет, а чужие подставлять не будем</p>
+          </div>
+          <div class="insight-grid">
+            ${guide.hairColors.map((name, index) => `
+              <div class="insight"><span>Направление ${index + 1}</span><strong>${name}</strong></div>
+            `).join("")}
+            <div class="insight"><span>Сложнее у лица</span><strong>${guide.hairAvoid}</strong></div>
+            <div class="insight"><span>В салоне до покраски</span><strong>Тестовая прядь и проверка оттенка при дневном свете</strong></div>
           </div>
         `;
       }
@@ -6596,7 +7174,7 @@
           <div class="look-grid" data-visual-look-count="6">
             ${item.lookSet.map(([title, image, copy]) => `
               <article class="look-card">
-                <img src="${image}" alt="${title}" loading="lazy" decoding="async">
+                <img src="${image}" alt="${title}: собранный образ в полный рост" loading="lazy" decoding="async">
                 <div class="look-card-copy"><strong>${title}</strong><span>${copy}</span></div>
               </article>
             `).join("")}
@@ -6619,25 +7197,30 @@
                 <div class="plan-card"><span>30 дней</span><strong>Личная капсула</strong><p>Добавить вещи, которые соединяют все шесть образов</p></div>
               </div>
               <p class="panel-note">Сначала используются вещи из твоего гардероба. Покупки добавляются там, где они заметно расширяют капсулу</p>
+              <div class="plan-card plan-card-wide">
+                <span>Деньги</span>
+                <strong>Рамка по категориям и итог по капсуле</strong>
+                <p>Мин, база и комфорт по каждой категории плюс итог. Цен и артикулов не печатаем: они устаревают быстрее, чем ты дойдёшь до примерочной. Диапазон вписываем в день выдачи</p>
+              </div>
             </div>
-            <div class="shopping-list" role="group" aria-label="Пример ссылок на вещи">
-              <p class="panel-note">Так выглядят точные поисковые задания для выбранного направления</p>
+            <div class="shopping-list" role="group" aria-label="Пример поисковых заданий">
+              <p class="panel-note">У каждой вещи – размер под твои мерки и одно предложение, почему именно она. Вещь без этого в разбор не выходит</p>
               ${[
-                ["Верх образа", "подходящий оттенок и состав"],
-                ["Низ образа", "нужная посадка и длина"],
-                ["Обувь", "форма под образ и сценарий"],
-                ["Сумка и украшение", "подходящий масштаб и металл"]
-              ].map(([title, reason], index) => `
+                ["Верх образа", item.silhouette.top, "обхват груди и длина рукава из анкеты"],
+                ["Низ образа", item.silhouette.bottom, "обхват талии, бёдер и рост из анкеты"],
+                ["Обувь", `Заканчивает вертикаль на той же линии, что и низ: ${item.silhouette.fit.toLowerCase()}`, "размер и полнота из анкеты"],
+                ["Сумка и украшение", item.jewelry, "масштаб под рост и пропорции из анкеты"]
+              ].map(([title, reason, size]) => `
                 <div class="shopping-item">
-                  <img src="${Object.values(item.looks)[index % 3]}" alt="" loading="lazy" decoding="async">
                   <div>
                     <strong>${title}</strong>
-                    <span>${reason}<br>Ищи по указанным цвету, форме и составу</span>
+                    <span>Почему на тебе: ${reason}</span>
+                    <span>Размер по твоим меркам: ${size}</span>
                     <span class="shopping-link">Задание для поиска</span>
                   </div>
                 </div>
               `).join("")}
-              <p class="panel-note">Товарные ссылки возможны только для поддерживаемого региона и принятого источника. Если подбор товаров недоступен, этот план остаётся разбором стиля без товарных ссылок</p>
+              <p class="panel-note">Товарные ссылки возможны только для поддерживаемого региона и принятого источника. Без подбора товаров план остаётся разбором стиля с точными заданиями для поиска</p>
             </div>
           </div>
         `;
@@ -6676,12 +7259,12 @@
         ];
         return `
           <header class="flow-head">
-            <div><strong>Пять фото и шесть ответов</strong><span>В одном чате</span></div>
+            <div><strong>Пять фото и шесть ответов</strong><span>Подготовка к разбору</span></div>
             <button class="icon-button" type="button" data-action="close-flow" aria-label="Закрыть">×</button>
           </header>
           <div class="flow-body">
             <h2 id="flowTitle">Начни с повода и пяти фото</h2>
-            <p class="flow-lead">В чате с ЭЙО расскажи, куда собираешься и какое впечатление хочешь создать. Затем пришли пять фото и ответь про размеры, город, бюджет, любимые вещи и укладку</p>
+            <p class="flow-lead">Расскажи, куда собираешься и какое впечатление хочешь создать. Затем подготовь пять фото и ответы про размеры, город, бюджет, любимые вещи и укладку</p>
             <div class="upload-zone">
               <div class="photo-role-grid">
                 ${roles.map((role, index) => `<div class="photo-role"><strong>0${index + 1}</strong><span>${role}</span></div>`).join("")}
@@ -6689,16 +7272,25 @@
             </div>
             <div class="payment-card">
               <div>
-                <strong>Условия участия</strong>
-                <p>Бесплатный закрытый пилот по приглашению, только 18+. Нужна честная обратная связь. До фото отдельно подтвердим участие, возраст и согласия на разбор и визуальные примерки</p>
+                <strong>Перед отправкой фото</strong>
+                <p>Сервис для пользователей 18+. Ты увидишь условия обработки данных и отдельно выберешь, разрешать ли визуальные примерки</p>
               </div>
             </div>
-            <div class="flow-actions">
-              <a class="button dark" href="https://t.me/eyostylist_bot?start=site" data-action="telegram-handoff" data-telemetry-placement="photo_flow">Перейти в Telegram</a>
-            </div>
-            <p class="payment-state">Сначала подтвердим участие и проверим качество фотографий. Если для твоего региона нет принятого источника, результат останется полным разбором стиля без товарных ссылок</p>
+            <p class="payment-state">Сначала проверяем качество фотографий. Если для твоего региона нет поддерживаемого источника товаров, результат остаётся полным разбором стиля без товарных ссылок</p>
           </div>
         `;
+      }
+
+      // CTA получает внешний адрес только после точного совпадения принятого
+      // token и HTTPS route. В локальном состоянии кнопка остаётся disabled.
+      function applyEntryState(root = document) {
+        root.querySelectorAll('[data-action="telegram-handoff"]').forEach((control) => {
+          const intendedAudience = control.dataset.handoffAudience || state.audience;
+          const acceptedForAudience = entryAccepted
+            && state.audience === intendedAudience;
+          control.disabled = !acceptedForAudience;
+          control.setAttribute("aria-disabled", String(!acceptedForAudience));
+        });
       }
 
       function renderFlow() {
@@ -6708,6 +7300,7 @@
         syncOverlayInert();
         if (!state.flowOpen) return;
         flowSheet.innerHTML = flowPhotos();
+        applyEntryState(flowSheet);
         window.requestAnimationFrame(() => {
           flowSheet.querySelector("button")?.focus({ preventScroll: true });
         });
@@ -6743,11 +7336,31 @@
         }
 
         if (action === "case-prev") {
-          moveCase(-1, interactionTrigger(event));
+          moveCase(-1, interactionTrigger(event), true);
         }
 
         if (action === "case-next") {
-          moveCase(1, interactionTrigger(event));
+          moveCase(1, interactionTrigger(event), true);
+        }
+
+        if (action === "journey-prev") {
+          moveJourney(-1, { focusControl: true });
+        }
+
+        if (action === "journey-next") {
+          moveJourney(1, { focusControl: true });
+        }
+
+        if (action === "source-observation") {
+          selectSourceObservation(Number(target.dataset.observationIndex));
+        }
+
+        if (action === "source-observation-prev") {
+          moveSourceObservation(-1);
+        }
+
+        if (action === "source-observation-next") {
+          moveSourceObservation(1);
         }
 
         if (action === "proof-prev") {
@@ -6767,29 +7380,11 @@
           }
         }
 
-        if (action === "blueprint") {
-          state.blueprintId = target.dataset.value;
-          renderBlueprint();
-          blueprintList.querySelector(`[data-value="${state.blueprintId}"]`)?.focus({ preventScroll: true });
-        }
-
         if (action === "result-tab") {
           state.resultTab = target.dataset.value;
           renderTabs();
           renderPanel();
           document.getElementById(`tab-${state.resultTab}`)?.focus({ preventScroll: true });
-        }
-
-        if (action === "journey-step") {
-          selectJourneyStep(Number(target.dataset.value), interactionTrigger(event));
-          renderJourney();
-          const scrollBehavior = prefersReducedMotion.matches ? "auto" : "smooth";
-          if (window.matchMedia("(max-width: 699px)").matches) {
-            document.getElementById(`journey-panel-${state.journeyStep}`)?.scrollIntoView({ behavior: scrollBehavior, block: "start" });
-          } else {
-            const travel = Math.max(1, journeySection.offsetHeight - window.innerHeight);
-            window.scrollTo({ top: journeySection.offsetTop + (travel * state.journeyStep) / 3 + 1, behavior: scrollBehavior });
-          }
         }
 
         if (action === "open-flow") {
@@ -6810,42 +7405,94 @@
           renderImageZoom();
         }
 
-        if (action === "male-beta-gate") {
-          telemetry.track("male_beta_gate", {
-            placement: target.dataset.telemetryPlacement,
-            trigger: interactionTrigger(event)
-          });
-          showToast("Мужская ветка в проработке. Переход в Telegram пока закрыт");
-        }
-
         if (action === "telegram-handoff") {
-          if (state.audience !== "female") {
-            event.preventDefault();
-            showToast("Переход в Telegram доступен только в принятой женской ветке");
-            return;
-          }
+          const handoffUrl = audienceTelegramUrl(approvedChatUrl, state.audience);
+          if (!entryAccepted || !handoffUrl) return;
           telemetry.track("outbound_handoff", {
             destination: "telegram_bot",
             trigger: interactionTrigger(event)
           });
+          window.location.assign(handoffUrl);
         }
       });
 
-      audienceSwitcher.addEventListener("pointerdown", () => {
-        audienceSelectionTrigger = "pointer";
-      });
+      if (!window.__eyoAudienceListenersBound) {
+        window.__eyoAudienceListenersBound = true;
+        audienceSwitcher.addEventListener("pointerdown", () => {
+          audienceSelectionTrigger = "pointer";
+        });
 
-      audienceSwitcher.addEventListener("keydown", () => {
-        audienceSelectionTrigger = "keyboard";
-      });
+        audienceSwitcher.addEventListener("keydown", (event) => {
+          audienceSelectionTrigger = "keyboard";
+          const input = event.target.closest('input[name="audience"]');
+          if (!input) return;
+          const currentIndex = audienceInputs.indexOf(input);
+          const nextIndex = audienceKeyboardTargetIndex(
+            event.key,
+            currentIndex,
+            audienceInputs.length
+          );
+          if (nextIndex < 0) return;
+          event.preventDefault();
+          const nextInput = audienceInputs[nextIndex];
+          nextInput.focus({ preventScroll: true });
+          if (nextInput.value === state.audience) return;
+          applyAudience(nextInput.value, {
+            origin: "keyboard",
+            historyMode: "push",
+            announce: true
+          });
+        });
 
-      audienceSwitcher.addEventListener("change", (event) => {
-        const input = event.target.closest('input[name="audience"]');
-        if (!input) return;
-        applyAudience(input.value, {
-          origin: audienceSelectionTrigger,
-          updateUrl: true,
-          announce: true
+        audienceSwitcher.addEventListener("change", (event) => {
+          const input = event.target.closest('input[name="audience"]');
+          if (!input || input.value === state.audience) return;
+          applyAudience(input.value, {
+            origin: audienceSelectionTrigger,
+            historyMode: "push",
+            announce: true
+          });
+        });
+
+        window.addEventListener("popstate", () => {
+          const restored = resolveAudience(
+            window.location.href,
+            window.sessionStorage,
+            window.localStorage
+          );
+          applyAudience(restored.audience, {
+            origin: restored.origin,
+            historyMode: "none",
+            announce: true
+          });
+        });
+
+        window.addEventListener("storage", (event) => {
+          const preference = audienceFromStorageEvent(event, {
+            minimumRevision: state.audienceRevision,
+            expectedStorage: window.localStorage
+          });
+          if (!preference) return;
+          persistAudience(
+            window.sessionStorage,
+            null,
+            preference.audience,
+            { revision: preference.revision }
+          );
+          applyAudience(preference.audience, {
+            origin: "stored",
+            historyMode: "replace",
+            announce: true,
+            persistPreference: false,
+            revision: preference.revision
+          });
+        });
+      }
+
+      truthBoundarySummaries.forEach((summary) => {
+        summary.addEventListener("keydown", (event) => {
+          if (!toggleTruthBoundaryDetails(summary, event.key)) return;
+          event.preventDefault();
         });
       });
 
@@ -6881,10 +7528,22 @@
 
         const currentTab = event.target.closest("[role='tab']");
         const currentCase = event.target.closest("[data-action='preview-case']");
+        const currentSourceObservation = event.target.closest("[data-action='source-observation']");
         const currentProof = event.target.closest("[data-action='proof-target']");
+        const currentJourneyControl = event.target.closest(".journey-stage-toolbar button");
         if (currentCase && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
           event.preventDefault();
-          moveCase(event.key === "ArrowRight" ? 1 : -1, "keyboard");
+          moveCase(event.key === "ArrowRight" ? 1 : -1, "keyboard", true);
+          return;
+        }
+        if (currentJourneyControl && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+          event.preventDefault();
+          moveJourney(event.key === "ArrowRight" ? 1 : -1, { focusControl: true });
+          return;
+        }
+        if (currentSourceObservation && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+          event.preventDefault();
+          moveSourceObservation(event.key === "ArrowRight" ? 1 : -1);
           return;
         }
         if (currentProof && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
@@ -6895,17 +7554,6 @@
         if (!currentTab || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
         event.preventDefault();
 
-        if (currentTab.dataset.action === "journey-step") {
-          const offset = event.key === "ArrowRight" ? 1 : -1;
-          selectJourneyStep(
-            (state.journeyStep + offset + journeyCopy.length) % journeyCopy.length,
-            "keyboard"
-          );
-          renderJourney();
-          journeySection.querySelector(`[data-action="journey-step"][data-value="${state.journeyStep}"]`)?.focus();
-          return;
-        }
-
         const currentIndex = tabs.findIndex(([id]) => id === state.resultTab);
         const offset = event.key === "ArrowRight" ? 1 : -1;
         const nextIndex = (currentIndex + offset + tabs.length) % tabs.length;
@@ -6915,44 +7563,39 @@
         document.getElementById(`tab-${state.resultTab}`)?.focus();
       });
 
-      window.addEventListener("scroll", () => {
-        if (journeyFrame) return;
-        journeyFrame = window.requestAnimationFrame(() => {
-          journeyFrame = 0;
-          syncJourneyToScroll();
-        });
-      }, { passive: true });
-
       caseRail.addEventListener("scroll", () => {
         clearTimeout(caseScrollTimer);
         caseScrollTimer = window.setTimeout(() => {
           const railLeft = caseRail.getBoundingClientRect().left;
           const nearest = [...caseRail.querySelectorAll("[data-action='preview-case']")]
             .map((button) => ({
+              button,
               caseId: button.dataset.value,
               distance: Math.abs(button.getBoundingClientRect().left - railLeft)
             }))
             .sort((a, b) => a.distance - b.distance)[0];
-          if (nearest) selectCase(nearest.caseId, "scroll");
+          if (nearest && nearest.caseId !== state.previewCase) {
+            selectCase(nearest.caseId, "scroll");
+            nearest.button.focus({ preventScroll: true });
+          }
         }, 90);
       }, { passive: true });
 
+      prefersReducedMotion.addEventListener("change", renderJourney);
+
       window.addEventListener("resize", () => {
+        placeProofFirstFlow();
         renderJourney();
-        syncJourneyToScroll();
       }, { passive: true });
 
       applyAudience(initialAudience.audience, {
         origin: initialAudience.origin,
-        updateUrl: false,
+        historyMode: "replace",
         announce: false
       });
       telemetry.track("landing_view");
-      if (state.audience === "female") {
-        selectJourneyStep(state.journeyStep, "scroll");
-      }
+      placeProofFirstFlow();
       renderJourney();
-      syncJourneyToScroll();
       renderMirror();
       // The proof sequence was only drawn on audience change or case click, so
       // on first load the before/after section showed nobody until you tapped.
@@ -6961,11 +7604,12 @@
       renderFlow();
       renderImageZoom();
       prepareZoomableImages();
-      validatedAnnotations = await loadDiagnosticFixtures(
+      applyEntryState();
+      validatedSourceAnnotations = await loadDiagnosticFixtures(
         diagnosticDemoFixture,
-        diagnosticBindings()
+        sourceDiagnosticBindings()
       );
-      renderBlueprint();
+      renderProofSequence();
     })();
   </script>
 </body>
